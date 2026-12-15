@@ -1,0 +1,137 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { User } from '../../../types.ts';
+import { regPage } from '../../views/templates/registerPage.ts';
+import { ApiError, DataService } from '../dataService.ts';
+import { createPost } from './post/createPost.ts';
+import { editPost } from './post/editPost.ts';
+import { changeUser } from './user/userChange.ts';
+
+const ann: User = {
+  _id: 'u1',
+  login: 'ann@example.com',
+  name: 'Ann',
+  foto: '',
+  gender: '',
+  date: '',
+  created: ''
+};
+
+/** A bare form with the given fields and the record id slot BasicForm renders. */
+function formWith(fields: Record<string, string>, recordId = ''): HTMLFormElement {
+  const form = document.createElement('form');
+  form.innerHTML = `<div class="form-title"><span>${recordId}</span></div>`;
+  for (const [name, value] of Object.entries(fields)) {
+    const input = document.createElement('input');
+    input.name = name;
+    input.id = name;
+    input.value = value;
+    form.append(input);
+  }
+  return form;
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  window.location.hash = '';
+  DataService.installCurrentUser({ _id: 'u1', login: 'ann@example.com', name: 'Ann', foto: '' });
+});
+
+describe('register form', () => {
+  function renderRegister() {
+    const page = regPage();
+    document.body.replaceChildren(page);
+    const form = page.querySelector('form') as HTMLFormElement;
+    const set = (selector: string, value: string) => {
+      (form.querySelector(selector) as HTMLInputElement).value = value;
+    };
+    set('#login', 'ann@example.com');
+    set('#name', 'Ann');
+    set('#password', 'secret123');
+    set('#confirm', 'secret123');
+    (form.querySelector('#gender-male') as HTMLInputElement).checked = true;
+    const submit = () => {
+      form.dispatchEvent(new SubmitEvent('submit', { cancelable: true }));
+      return vi.waitFor(() => expect(form.querySelector('button')?.disabled).toBe(false));
+    };
+    return { form, submit };
+  }
+
+  it('sends the checked gender, not the last radio', async () => {
+    const addNewUser = vi.spyOn(DataService, 'addNewUser').mockResolvedValue(ann);
+    const { submit } = renderRegister();
+    await submit();
+
+    expect(addNewUser).toHaveBeenCalledWith(
+      expect.objectContaining({ login: 'ann@example.com', gender: 'male', foto: '' })
+    );
+    expect(window.location.hash).toBe('#login');
+  });
+
+  it('explains a taken login', async () => {
+    vi.spyOn(DataService, 'addNewUser').mockRejectedValue(new ApiError(409, 'exists'));
+    const { form, submit } = renderRegister();
+    await submit();
+
+    expect(form.querySelector('.form-error')?.textContent).toBe(
+      'A user with the same name already exists.'
+    );
+  });
+
+  it('shows a generic error when the server fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(DataService, 'addNewUser').mockRejectedValue(new ApiError(500, 'boom'));
+    const { form, submit } = renderRegister();
+    await submit();
+
+    expect(form.querySelector('.form-error')?.textContent).toBe(
+      'Something went wrong. Check the data and try again!'
+    );
+  });
+});
+
+describe('change user form', () => {
+  it('keeps the password when left empty and refreshes the stored user', async () => {
+    const upDataUser = vi
+      .spyOn(DataService, 'upDataUser')
+      .mockResolvedValue({ ...ann, name: 'Annie' });
+    await changeUser(formWith({ name: 'Annie', password: '' }, 'u1'));
+
+    expect(upDataUser).toHaveBeenCalledWith({
+      _id: 'u1',
+      name: 'Annie',
+      password: undefined,
+      foto: undefined
+    });
+    expect(DataService.getCurrent()?.name).toBe('Annie');
+    expect(window.location.hash).toBe('#current');
+  });
+
+  it('goes back to the user list when editing someone else', async () => {
+    vi.spyOn(DataService, 'upDataUser').mockResolvedValue({ ...ann, _id: 'u2' });
+    await changeUser(formWith({ name: 'Bob', password: 'newpass123' }, 'u2'));
+
+    expect(DataService.getCurrent()?.name).toBe('Ann');
+    expect(window.location.hash).toBe('#all');
+  });
+});
+
+describe('post forms', () => {
+  it('refuses to create a post without an image', async () => {
+    const addNewPost = vi.spyOn(DataService, 'addNewPost');
+    await expect(createPost(formWith({ titlePost: 'Hi' }))).rejects.toThrow('needs an image');
+    expect(addNewPost).not.toHaveBeenCalled();
+  });
+
+  it('edits text without touching the image', async () => {
+    const editPostData = vi.spyOn(DataService, 'editPostData').mockResolvedValue(null as never);
+    await editPost(formWith({ titlePost: 'New', descriptionPost: 'Text' }, 'p1'));
+
+    expect(editPostData).toHaveBeenCalledWith({
+      _id: 'p1',
+      titlePost: 'New',
+      descriptionPost: 'Text',
+      imageSrc: undefined
+    });
+    expect(window.location.hash).toBe('#feed');
+  });
+});

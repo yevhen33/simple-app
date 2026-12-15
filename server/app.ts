@@ -1,0 +1,377 @@
+import path from 'node:path';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import { Jimp } from 'jimp';
+import mongoose from 'mongoose';
+import multer from 'multer';
+import { imageFilters, isImageFilterName } from './imageFilters.ts';
+import { HttpError } from './lib/httpError.ts';
+import { hashPassword, verifyPassword } from './lib/password.ts';
+import { createUploader, removeUpload, resolveUpload } from './lib/uploads.ts';
+import { Comment } from './models/Comment.ts';
+import { Post } from './models/Post.ts';
+import { remoteUser } from './models/remoteUser.ts';
+import { User } from './models/User.ts';
+
+export interface AppOptions {
+  uploadsDir: string;
+  /** Built client to serve (production only; Vite serves it in development). */
+  clientDir?: string;
+}
+
+type Fields = Record<string, unknown>;
+
+const USER_PREVIEW = { name: 1, foto: 1 } as const;
+const EDITABLE_USER_FIELDS = ['name', 'foto', 'gender', 'date'] as const;
+const EDITABLE_POST_FIELDS = ['titlePost', 'descriptionPost', 'imageSrc'] as const;
+
+function fields(req: Request): Fields {
+  return (req.body ?? {}) as Fields;
+}
+
+function requireString(body: Fields, key: string): string {
+  const value = body[key];
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new HttpError(400, `"${key}" is required`);
+  }
+  return value;
+}
+
+function optionalString(body: Fields, key: string): string | undefined {
+  const value = body[key];
+  return typeof value === 'string' && value !== 'undefined' ? value : undefined;
+}
+
+function toPositiveInt(value: unknown, fallback: number): number {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function pickStrings<K extends string>(
+  body: Fields,
+  keys: readonly K[]
+): Partial<Record<K, string>> {
+  const result: Partial<Record<K, string>> = {};
+  for (const key of keys) {
+    const value = optionalString(body, key);
+    if (value !== undefined) result[key] = value;
+  }
+  return result;
+}
+
+/** Page through a query; without a limit every document is returned. */
+function paginate(body: Fields): { skip: number; limit: number } {
+  const limit = toPositiveInt(body.limit, 0);
+  const page = toPositiveInt(body.currentPage, 1);
+  return { limit, skip: limit ? (page - 1) * limit : 0 };
+}
+
+function parseIdList(raw: unknown): string[] {
+  if (typeof raw !== 'string') throw new HttpError(400, '"likes" must be a JSON array');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new HttpError(400, '"likes" must be a JSON array');
+  }
+  if (!Array.isArray(parsed) || !parsed.every(id => typeof id === 'string')) {
+    throw new HttpError(400, '"likes" must be a JSON array of ids');
+  }
+  return [...new Set(parsed)];
+}
+
+function isDuplicateKeyError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && 'code' in err && err.code === 11000;
+}
+
+export function createApp({ uploadsDir, clientDir }: AppOptions): express.Express {
+  const app = express();
+  const upload = createUploader(uploadsDir);
+  const api = express.Router();
+
+  async function deletePostCascade(postId: string): Promise<void> {
+    const post = await Post.findByIdAndDelete(postId);
+    if (!post) return;
+    await Comment.deleteMany({ post: post._id });
+    await removeUpload(uploadsDir, post.imageSrc);
+  }
+
+  // ---------- images ----------
+  api.post('/upload-img', upload.single('foto'), (req, res) => {
+    if (!req.file) throw new HttpError(400, 'No image uploaded');
+    res.json(req.file.filename);
+  });
+
+  api.delete('/delete-img', upload.none(), async (req, res) => {
+    const removed = await removeUpload(uploadsDir, fields(req).img);
+    if (!removed) throw new HttpError(404, 'Image not found');
+    res.json('Image deleted');
+  });
+
+  api.post('/img-filter-add', upload.none(), async (req, res) => {
+    const body = fields(req);
+    if (!isImageFilterName(body.imgFilter)) throw new HttpError(400, 'Unknown filter');
+    const filePath = resolveUpload(uploadsDir, body.imgSrc);
+    if (!filePath) throw new HttpError(400, 'Invalid image');
+
+    const image = await Jimp.read(filePath).catch(() => {
+      throw new HttpError(404, 'Image not found');
+    });
+    imageFilters[body.imgFilter](image);
+    await image.write(filePath as `${string}.${string}`);
+    res.json('image processed');
+  });
+
+  // ---------- users ----------
+  api.get('/get-users-list', async (_req, res) => {
+    res.json(await User.find({}));
+  });
+
+  api.post('/get-user', upload.none(), async (req, res) => {
+    const body = fields(req);
+    const login = requireString(body, 'login').trim().toLowerCase();
+    const password = requireString(body, 'password');
+
+    const user = await User.findOne({ login }).select('+password');
+    if (!user || !(await verifyPassword(password, user.password))) {
+      res.json(false);
+      return;
+    }
+    const { password: _password, ...safeUser } = user.toObject();
+    res.json(safeUser);
+  });
+
+  api.post('/get-user-id', upload.none(), async (req, res) => {
+    res.json((await User.findById(requireString(fields(req), '_id'))) ?? false);
+  });
+
+  api.post('/new-user', upload.none(), async (req, res) => {
+    const body = fields(req);
+    const login = requireString(body, 'login').trim().toLowerCase();
+    if (await User.exists({ login })) throw new HttpError(409, 'User already exists');
+
+    const user = await User.create({
+      ...pickStrings(body, EDITABLE_USER_FIELDS),
+      login,
+      name: requireString(body, 'name'),
+      password: await hashPassword(requireString(body, 'password'))
+    });
+    const { password: _password, ...safeUser } = user.toObject();
+    res.status(201).json(safeUser);
+  });
+
+  api.delete('/delete-user', upload.none(), async (req, res) => {
+    const user = await User.findByIdAndDelete(requireString(fields(req), '_id'));
+    if (!user) throw new HttpError(404, 'User not found');
+
+    const posts = await Post.find({ user: user._id });
+    for (const post of posts) await deletePostCascade(post._id.toString());
+
+    const ownComments = await Comment.find({ author: user._id, commentID: { $exists: false } });
+    await Comment.deleteMany({ commentID: { $in: ownComments.map(c => c._id.toString()) } });
+    await Comment.deleteMany({ author: user._id });
+    await Post.updateMany({ likes: user._id }, { $pull: { likes: user._id } });
+    await Comment.updateMany({ likes: user._id }, { $pull: { likes: user._id } });
+    await removeUpload(uploadsDir, user.foto);
+
+    res.json('Delete');
+  });
+
+  api.post('/change-user', upload.none(), async (req, res) => {
+    const body = fields(req);
+    const update: Record<string, string> = pickStrings(body, EDITABLE_USER_FIELDS);
+    const password = optionalString(body, 'password');
+    if (password) update.password = await hashPassword(password);
+
+    const previous = await User.findByIdAndUpdate(requireString(body, '_id'), update, {
+      runValidators: true
+    });
+    if (!previous) throw new HttpError(404, 'User not found');
+    if (update.foto && previous.foto && update.foto !== previous.foto) {
+      await removeUpload(uploadsDir, previous.foto);
+    }
+    res.json(await User.findById(previous._id));
+  });
+
+  // ---------- posts ----------
+  api.post('/new-post', upload.none(), async (req, res) => {
+    const body = fields(req);
+    const post = await Post.create({
+      ...pickStrings(body, EDITABLE_POST_FIELDS),
+      imageSrc: requireString(body, 'imageSrc'),
+      user: requireString(body, 'user')
+    });
+    res.status(201).json(await post.populate('user', USER_PREVIEW));
+  });
+
+  api.get('/get-all-posts', async (_req, res) => {
+    res.json(await Post.find({}).populate('user', { name: 1 }));
+  });
+
+  api.post('/get-post', upload.none(), async (req, res) => {
+    res.json(await Post.findById(requireString(fields(req), '_id')));
+  });
+
+  api.delete('/delete-post', upload.none(), async (req, res) => {
+    await deletePostCascade(requireString(fields(req), '_id'));
+    res.json('Delete Post');
+  });
+
+  api.post('/get-posts-id', upload.none(), async (req, res) => {
+    const body = fields(req);
+    const { skip, limit } = paginate(body);
+    const posts = await Post.find({ user: requireString(body, '_id') })
+      .populate('user', { name: 1 })
+      .sort({ created: -1 })
+      .skip(skip)
+      .limit(limit);
+    res.json(posts);
+  });
+
+  api.post('/get-date-posts', upload.none(), async (req, res) => {
+    const body = fields(req);
+    const { skip, limit } = paginate(body);
+    const order = Number(body.filter) === 1 ? 1 : -1;
+    const posts = await Post.find({})
+      .populate('user', { name: 1 })
+      .sort({ created: order })
+      .skip(skip)
+      .limit(limit);
+    res.json(posts);
+  });
+
+  api.get('/get-count-posts', async (_req, res) => {
+    res.json(await Post.countDocuments({}));
+  });
+
+  api.post('/get-count-my-posts', upload.none(), async (req, res) => {
+    res.json(await Post.countDocuments({ user: requireString(fields(req), '_id') }));
+  });
+
+  api.post('/edit-post', upload.none(), async (req, res) => {
+    const body = fields(req);
+    const update = pickStrings(body, EDITABLE_POST_FIELDS);
+    const previous = await Post.findByIdAndUpdate(requireString(body, '_id'), update);
+    if (!previous) throw new HttpError(404, 'Post not found');
+    if (update.imageSrc && update.imageSrc !== previous.imageSrc) {
+      await removeUpload(uploadsDir, previous.imageSrc);
+    }
+    res.json(await Post.findById(previous._id));
+  });
+
+  api.post('/update-likes', upload.none(), async (req, res) => {
+    const body = fields(req);
+    const post = await Post.findByIdAndUpdate(
+      requireString(body, '_id'),
+      { likes: parseIdList(body.likes) },
+      { returnDocument: 'after' }
+    );
+    if (!post) throw new HttpError(404, 'Post not found');
+    res.json(post);
+  });
+
+  api.post('/get-post-likes', upload.none(), async (req, res) => {
+    const post = await Post.findById(requireString(fields(req), '_id')).populate({
+      path: 'likes',
+      select: USER_PREVIEW,
+      transform: (like: unknown) => like ?? remoteUser
+    });
+    res.json(post);
+  });
+
+  // ---------- comments ----------
+  api.post('/get-comment-title', upload.none(), async (req, res) => {
+    res.json(await Post.findById(requireString(fields(req), '_id')).populate('user', USER_PREVIEW));
+  });
+
+  api.post('/new-comment', upload.none(), async (req, res) => {
+    const body = fields(req);
+    const comment = await Comment.create({
+      content: requireString(body, 'content'),
+      author: requireString(body, 'author'),
+      post: requireString(body, 'post'),
+      commentID: optionalString(body, 'commentID')
+    });
+    await comment.populate([{ path: 'author', select: USER_PREVIEW }, { path: 'post' }]);
+    res.status(201).json(comment);
+  });
+
+  api.post('/get-comments-post', upload.none(), async (req, res) => {
+    const comments = await Comment.find({ post: requireString(fields(req), '_id') }).populate(
+      'author',
+      USER_PREVIEW
+    );
+    res.json(comments);
+  });
+
+  api.delete('/delete-comment', upload.none(), async (req, res) => {
+    const id = requireString(fields(req), '_id');
+    await Comment.findByIdAndDelete(id);
+    await Comment.deleteMany({ commentID: id });
+    res.json('Delete Comment');
+  });
+
+  api.post('/get-comment', upload.none(), async (req, res) => {
+    res.json(await Comment.findById(requireString(fields(req), '_id')));
+  });
+
+  api.post('/edit-comment', upload.none(), async (req, res) => {
+    const body = fields(req);
+    const comment = await Comment.findByIdAndUpdate(
+      requireString(body, '_id'),
+      { content: requireString(body, 'content') },
+      { returnDocument: 'after' }
+    );
+    if (!comment) throw new HttpError(404, 'Comment not found');
+    res.json(comment);
+  });
+
+  api.post('/update-comment-likes', upload.none(), async (req, res) => {
+    const body = fields(req);
+    const user = requireString(body, 'user');
+    // flag is "true" when the user already liked the comment and is taking it back
+    const update =
+      body.flag === 'true' ? { $pull: { likes: user } } : { $addToSet: { likes: user } };
+    const comment = await Comment.findByIdAndUpdate(requireString(body, '_id'), update, {
+      returnDocument: 'after'
+    });
+    if (!comment) throw new HttpError(404, 'Comment not found');
+    res.json(comment.likes);
+  });
+
+  api.post('/get-comment-likes', upload.none(), async (req, res) => {
+    const comment = await Comment.findById(requireString(fields(req), '_id')).populate({
+      path: 'likes',
+      select: USER_PREVIEW,
+      transform: (like: unknown) => like ?? remoteUser
+    });
+    res.json(comment);
+  });
+
+  app.use('/api', api);
+  app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
+
+  app.use(express.static(uploadsDir));
+  if (clientDir) {
+    app.use(express.static(clientDir));
+    app.get('/{*splat}', (_req, res) => res.sendFile(path.join(clientDir, 'index.html')));
+  }
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof HttpError) {
+      res.status(err.status).json({ error: err.message });
+    } else if (err instanceof multer.MulterError) {
+      res.status(400).json({ error: err.message });
+    } else if (err instanceof mongoose.Error.CastError) {
+      res.status(400).json({ error: `Invalid ${err.path}` });
+    } else if (isDuplicateKeyError(err)) {
+      res.status(409).json({ error: 'Already exists' });
+    } else if (err instanceof mongoose.Error.ValidationError) {
+      res.status(400).json({ error: err.message });
+    } else {
+      console.error(err);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  return app;
+}

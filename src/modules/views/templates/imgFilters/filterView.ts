@@ -1,0 +1,79 @@
+import type { ImageFilterName } from '../../../helper/variables.ts';
+import type { DataServiceType } from '../../../services/dataService.ts';
+import { elementCreate } from '../../../helper/utils/elementCreate.ts';
+import { escapeHtml } from '../../../helper/utils/escapeHtml.ts';
+
+export class FilterView {
+  private readonly Data: DataServiceType;
+  private readonly postID: string;
+  private readonly Filters: readonly ImageFilterName[];
+
+  constructor(Data: DataServiceType, postID: string, Filters: readonly ImageFilterName[]) {
+    this.Data = Data;
+    this.postID = postID;
+    this.Filters = Filters;
+  }
+
+  private prevPhoto(parent: HTMLElement, url: string, filter?: ImageFilterName): void {
+    const filterClass = filter ?? 'hide';
+    const photo = elementCreate({
+      elem: 'div',
+      class: `filter-photo, ${filterClass}`,
+      content: `<img src="${escapeHtml(url)}" alt="Post photo">`
+    });
+    const actions = elementCreate({ elem: 'div', class: `filter-show, ${filterClass}` });
+    const save = elementCreate({ elem: 'div', class: 'btn, btn-img', text: 'save' });
+    const reset = elementCreate({ elem: 'div', class: 'btn, btn-img', text: 'reset' });
+
+    reset.addEventListener('click', () => {
+      if (filter) photo.classList.remove(filter);
+      actions.classList.add('hide');
+    });
+    save.addEventListener('click', async () => {
+      if (!filter) return;
+      try {
+        await this.Data.addFiltersImg(url, filter);
+        window.location.reload();
+      } catch (err) {
+        console.error('Applying the filter failed', err);
+      }
+    });
+
+    actions.append(save, reset);
+    parent.replaceChildren(photo, actions);
+  }
+
+  private filtersPhoto(parent: HTMLElement, url: string): HTMLElement {
+    const wrapper = elementCreate({
+      elem: 'div',
+      class: 'filter-choice',
+      content: '<h3 class="filter-choice_title">Choose your filter</h3>'
+    });
+
+    for (const filter of this.Filters) {
+      const element = elementCreate({ elem: 'div', class: 'filter-choice_wrapper' });
+      const name = elementCreate({ elem: 'div', class: 'filter-choice_name', text: filter });
+      const image = elementCreate({
+        elem: 'div',
+        class: `filter-choice_item, ${filter}`,
+        content: `<img src="${escapeHtml(url)}" alt="${filter} preview">`
+      });
+      image.addEventListener('click', () => this.prevPhoto(parent, url, filter));
+      element.append(name, image);
+      wrapper.append(element);
+    }
+    return wrapper;
+  }
+
+  async render(): Promise<HTMLElement> {
+    const wrapper = elementCreate({ elem: 'div', class: 'filter-content' });
+    const post = await this.Data.findPostID(this.postID);
+    const photoPrev = elementCreate({ elem: 'div', class: 'filter-content_photo' });
+    wrapper.append(photoPrev);
+    if (!post) return wrapper;
+
+    this.prevPhoto(photoPrev, post.imageSrc);
+    wrapper.append(this.filtersPhoto(photoPrev, post.imageSrc));
+    return wrapper;
+  }
+}
