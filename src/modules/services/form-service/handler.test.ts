@@ -1,0 +1,82 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { logPage } from '../../views/templates/logPage.ts';
+import { DataService } from '../dataService.ts';
+
+function renderLogin() {
+  const page = logPage();
+  document.body.replaceChildren(page);
+  const form = page.querySelector('form') as HTMLFormElement;
+  const fill = (id: string, value: string) => {
+    (form.querySelector(`#${id}`) as HTMLInputElement).value = value;
+  };
+  const submit = () => {
+    form.dispatchEvent(new SubmitEvent('submit', { cancelable: true }));
+    return vi.waitFor(() => expect(form.querySelector('button')?.disabled).toBe(false));
+  };
+  return { form, fill, submit };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  window.location.hash = '';
+});
+
+describe('login form', () => {
+  it('does not call the API when fields are invalid', async () => {
+    const findUser = vi.spyOn(DataService, 'findUser');
+    const { form, fill, submit } = renderLogin();
+    fill('login', 'nope');
+    await submit();
+
+    expect(findUser).not.toHaveBeenCalled();
+    expect(form.querySelector('.form-error')?.classList.contains('show')).toBe(true);
+  });
+
+  it('signs in and stores the user without a password', async () => {
+    vi.spyOn(DataService, 'findUser').mockResolvedValue({
+      _id: 'u1',
+      login: 'ann@example.com',
+      name: 'Ann',
+      foto: '',
+      gender: '',
+      date: '',
+      created: ''
+    });
+    const { fill, submit } = renderLogin();
+    fill('login', 'ann@example.com');
+    fill('password', 'secret123');
+    await submit();
+
+    expect(DataService.getCurrent()).toEqual({
+      _id: 'u1',
+      login: 'ann@example.com',
+      name: 'Ann',
+      foto: ''
+    });
+    expect(window.location.hash).toBe('#/');
+  });
+
+  it('shows an error for wrong credentials', async () => {
+    vi.spyOn(DataService, 'findUser').mockResolvedValue(false);
+    const { form, fill, submit } = renderLogin();
+    fill('login', 'ann@example.com');
+    fill('password', 'secret123');
+    await submit();
+
+    expect(form.querySelector('.form-error')?.textContent).toBe(
+      'This user does not exist, check the data.'
+    );
+  });
+
+  it('submits once per click even after the page was rendered several times', async () => {
+    const findUser = vi.spyOn(DataService, 'findUser').mockResolvedValue(false);
+    logPage();
+    logPage();
+    const { fill, submit } = renderLogin();
+    fill('login', 'ann@example.com');
+    fill('password', 'secret123');
+    await submit();
+
+    expect(findUser).toHaveBeenCalledTimes(1);
+  });
+});

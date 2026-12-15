@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FeedPost } from '../../../types.ts';
+import { DataService } from '../../services/dataService.ts';
+import { PostService } from '../../services/post-service/postService.ts';
+import { feedPosts } from './feedPostsPage.ts';
+import { getPageItemsForTest } from './paginationTestHelper.ts';
+
+const XSS = '<img src=x onerror="window.__pwned = true">';
+
+const post: FeedPost = {
+  _id: 'p1',
+  titlePost: XSS,
+  descriptionPost: XSS,
+  imageSrc: 'user-1.png',
+  created: '2026-01-01T00:00:00Z',
+  user: { _id: 'u1', name: XSS },
+  likes: ['u1']
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', foto: '' });
+});
+
+describe('feedPosts', () => {
+  it('renders user content as text, never as markup', async () => {
+    vi.spyOn(DataService, 'getCommentsPost').mockResolvedValue([]);
+    const card = await feedPosts(post, DataService, PostService);
+
+    expect(card.querySelectorAll('img[onerror]')).toHaveLength(0);
+    expect(card.querySelector('.feed-post_title')?.textContent).toBe(XSS);
+    expect(card.querySelector('.feed-post_name')?.textContent).toBe(XSS);
+  });
+
+  it('shows owner actions and the liked state for the author', async () => {
+    vi.spyOn(DataService, 'getCommentsPost').mockResolvedValue([]);
+    const card = await feedPosts(post, DataService, PostService);
+
+    expect(card.querySelector('[data-event="post-delete"]')).not.toBeNull();
+    expect(card.querySelector('.feed-post_like')?.classList.contains('like')).toBe(true);
+  });
+
+  it('hides owner actions from other users', async () => {
+    vi.spyOn(DataService, 'getCommentsPost').mockResolvedValue([]);
+    const card = await feedPosts(
+      { ...post, user: { _id: 'u2', name: 'Bob' } },
+      DataService,
+      PostService
+    );
+    expect(card.querySelector('[data-event="post-delete"]')).toBeNull();
+  });
+});
+
+describe('paginationView', () => {
+  it('stores the clicked page and disables prev on the first page', () => {
+    const { wrapper, stored } = getPageItemsForTest(1, 3);
+    const [prev, , second] = wrapper.querySelectorAll<HTMLElement>('.pagination-item');
+
+    expect(prev?.classList.contains('active')).toBe(true);
+    second?.click();
+    expect(stored()).toBe(2);
+  });
+});

@@ -1,0 +1,44 @@
+import { io, type Socket } from 'socket.io-client';
+
+interface ChatUser {
+  userId: string;
+  name: string;
+}
+
+export interface ChatMessage extends ChatUser {
+  message: string;
+}
+
+interface ServerToClientEvents {
+  updateUsers: (count: number) => void;
+  newUserConnect: (data: { descr: string }) => void;
+  'chat message': (data: ChatMessage) => void;
+  'user-connected': (peerId: string) => void;
+  'user-disconnected': (peerId: string) => void;
+}
+
+interface ClientToServerEvents {
+  connectUser: (data: ChatUser) => void;
+  'chat message': (data: ChatMessage) => void;
+  'join-room': (roomId: string, peerId: string) => void;
+}
+
+export type ChatSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+
+let socket: ChatSocket | null = null;
+
+/** One connection per visit to the chat page, shared by the page and its message form. */
+export function openChatSocket(): ChatSocket {
+  closeChatSocket();
+  socket = io();
+  return socket;
+}
+
+export function getChatSocket(): ChatSocket | null {
+  return socket;
+}
+
+export function closeChatSocket(): void {
+  socket?.disconnect();
+  socket = null;
+}
