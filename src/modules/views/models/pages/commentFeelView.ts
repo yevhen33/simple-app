@@ -1,6 +1,7 @@
 import { DataService } from '../../../services/dataService.ts';
 import { setPageLayout } from '../../../helper/utils/dom.ts';
 import { elementCreate } from '../../../helper/utils/elementCreate.ts';
+import { renderAll } from '../../../helper/utils/renderAll.ts';
 import { commentFormView } from '../../templates/comment-templates/commentFormView.ts';
 import { commentTitleView } from '../../templates/comment-templates/commentTitleView.ts';
 import { CommentView } from '../../templates/comment-templates/commentView.ts';
@@ -15,14 +16,12 @@ class CommentFeelView implements View {
 
     const all = await DataService.getCommentsPost(postId);
     const topLevel = all.filter(comment => !comment.commentID);
-    const rendered = await Promise.all(
-      topLevel.map(comment =>
-        new CommentView(
-          comment,
-          DataService,
-          all.filter(reply => reply.commentID === comment._id)
-        ).render()
-      )
+    const rendered = await renderAll(topLevel, comment =>
+      new CommentView(
+        comment,
+        DataService,
+        all.filter(reply => reply.commentID === comment._id)
+      ).render()
     );
 
     const content = elementCreate({ elem: 'div', class: 'comment-content' });

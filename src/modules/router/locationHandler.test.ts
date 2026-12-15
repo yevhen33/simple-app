@@ -57,3 +57,38 @@ describe('locationHandler', () => {
     expect(document.querySelector('#root .err')).not.toBeNull();
   });
 });
+
+describe('comments page', () => {
+  it('still renders when one comment cannot be shown', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', foto: '' });
+    const author = { _id: 'u2', name: 'Bob', foto: '' };
+    vi.spyOn(DataService, 'getCommentTitle').mockResolvedValue({
+      _id: 'p1',
+      titlePost: 'Post',
+      descriptionPost: '',
+      imageSrc: '',
+      created: '2026-01-01',
+      likes: [],
+      user: author
+    });
+    const comment = {
+      _id: 'c1',
+      content: 'fine',
+      post: 'p1',
+      created: '2026-01-01',
+      likes: [],
+      author
+    };
+    vi.spyOn(DataService, 'getCommentsPost').mockResolvedValue([
+      comment,
+      // Data written by older versions can hold a comment without an author
+      { ...comment, _id: 'c2', author: null as never }
+    ]);
+
+    await go('#comments:p1');
+
+    expect(document.querySelector('#root .err')).toBeNull();
+    expect(document.querySelectorAll('#root .comment-elem')).toHaveLength(1);
+  });
+});

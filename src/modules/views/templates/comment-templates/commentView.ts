@@ -2,6 +2,7 @@ import type { CommentWithAuthor } from '../../../../types.ts';
 import type { DataServiceType } from '../../../services/dataService.ts';
 import { elementCreate } from '../../../helper/utils/elementCreate.ts';
 import { escapeHtml } from '../../../helper/utils/escapeHtml.ts';
+import { renderAll } from '../../../helper/utils/renderAll.ts';
 import { NO_PHOTO } from '../../../helper/variables.ts';
 import { commentBottom } from './commentBottom.ts';
 import { commentChangeView } from './commentChange.ts';
@@ -20,10 +21,8 @@ export class CommentView {
 
   private async repliesBlock(): Promise<HTMLElement> {
     const block = elementCreate({ elem: 'div', class: 'comment-elem_reply' });
-    const rendered = await Promise.all(
-      this.replies.map(reply =>
-        new CommentReplyView(reply, this.userID, this.comment.author.name).render()
-      )
+    const rendered = await renderAll(this.replies, reply =>
+      new CommentReplyView(reply, this.userID, this.comment.author.name).render()
     );
     block.append(...rendered);
     return block;

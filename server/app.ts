@@ -5,7 +5,7 @@ import mongoose from 'mongoose';
 import multer from 'multer';
 import { imageFilters, isImageFilterName } from './imageFilters.ts';
 import { HttpError } from './lib/httpError.ts';
-import { hashPassword, verifyPassword } from './lib/password.ts';
+import { checkPassword, hashPassword } from './lib/password.ts';
 import { createUploader, removeUpload, resolveUpload } from './lib/uploads.ts';
 import { Comment } from './models/Comment.ts';
 import { Post } from './models/Post.ts';
@@ -21,6 +21,13 @@ export interface AppOptions {
 type Fields = Record<string, unknown>;
 
 const USER_PREVIEW = { name: 1, foto: 1 } as const;
+/** Populates a user reference; users deleted by older versions show up as "Remote User". */
+function populateUser(path: 'user' | 'author' | 'likes', select: Record<string, 1> = USER_PREVIEW) {
+  return { path, select, transform: (doc: unknown) => doc ?? remoteUser };
+}
+
+// Logins saved before they were lower-cased may contain capitals
+const CASE_INSENSITIVE = { locale: 'en', strength: 2 } as const;
 const EDITABLE_USER_FIELDS = ['name', 'foto', 'gender', 'date'] as const;
 const EDITABLE_POST_FIELDS = ['titlePost', 'descriptionPost', 'imageSrc'] as const;
 
@@ -131,10 +138,15 @@ export function createApp({ uploadsDir, clientDir }: AppOptions): express.Expres
     const login = requireString(body, 'login').trim().toLowerCase();
     const password = requireString(body, 'password');
 
-    const user = await User.findOne({ login }).select('+password');
-    if (!user || !(await verifyPassword(password, user.password))) {
+    const user = await User.findOne({ login }).collation(CASE_INSENSITIVE).select('+password');
+    const check = user ? await checkPassword(password, user.password) : null;
+    if (!user || !check?.ok) {
       res.json(false);
       return;
+    }
+    if (check.needsRehash) {
+      user.password = await hashPassword(password);
+      await user.save();
     }
     const { password: _password, ...safeUser } = user.toObject();
     res.json(safeUser);
@@ -147,7 +159,8 @@ export function createApp({ uploadsDir, clientDir }: AppOptions): express.Expres
   api.post('/new-user', upload.none(), async (req, res) => {
     const body = fields(req);
     const login = requireString(body, 'login').trim().toLowerCase();
-    if (await User.exists({ login })) throw new HttpError(409, 'User already exists');
+    if (await User.exists({ login }).collation(CASE_INSENSITIVE))
+      throw new HttpError(409, 'User already exists');
 
     const user = await User.create({
       ...pickStrings(body, EDITABLE_USER_FIELDS),
@@ -200,11 +213,11 @@ export function createApp({ uploadsDir, clientDir }: AppOptions): express.Expres
       imageSrc: requireString(body, 'imageSrc'),
       user: requireString(body, 'user')
     });
-    res.status(201).json(await post.populate('user', USER_PREVIEW));
+    res.status(201).json(await post.populate(populateUser('user')));
   });
 
   api.get('/get-all-posts', async (_req, res) => {
-    res.json(await Post.find({}).populate('user', { name: 1 }));
+    res.json(await Post.find({}).populate(populateUser('user', { name: 1 })));
   });
 
   api.post('/get-post', upload.none(), async (req, res) => {
@@ -220,7 +233,7 @@ export function createApp({ uploadsDir, clientDir }: AppOptions): express.Expres
     const body = fields(req);
     const { skip, limit } = paginate(body);
     const posts = await Post.find({ user: requireString(body, '_id') })
-      .populate('user', { name: 1 })
+      .populate(populateUser('user', { name: 1 }))
       .sort({ created: -1 })
       .skip(skip)
       .limit(limit);
@@ -232,7 +245,7 @@ export function createApp({ uploadsDir, clientDir }: AppOptions): express.Expres
     const { skip, limit } = paginate(body);
     const order = Number(body.filter) === 1 ? 1 : -1;
     const posts = await Post.find({})
-      .populate('user', { name: 1 })
+      .populate(populateUser('user', { name: 1 }))
       .sort({ created: order })
       .skip(skip)
       .limit(limit);
@@ -270,17 +283,15 @@ export function createApp({ uploadsDir, clientDir }: AppOptions): express.Expres
   });
 
   api.post('/get-post-likes', upload.none(), async (req, res) => {
-    const post = await Post.findById(requireString(fields(req), '_id')).populate({
-      path: 'likes',
-      select: USER_PREVIEW,
-      transform: (like: unknown) => like ?? remoteUser
-    });
+    const post = await Post.findById(requireString(fields(req), '_id')).populate(
+      populateUser('likes')
+    );
     res.json(post);
   });
 
   // ---------- comments ----------
   api.post('/get-comment-title', upload.none(), async (req, res) => {
-    res.json(await Post.findById(requireString(fields(req), '_id')).populate('user', USER_PREVIEW));
+    res.json(await Post.findById(requireString(fields(req), '_id')).populate(populateUser('user')));
   });
 
   api.post('/new-comment', upload.none(), async (req, res) => {
@@ -291,14 +302,13 @@ export function createApp({ uploadsDir, clientDir }: AppOptions): express.Expres
       post: requireString(body, 'post'),
       commentID: optionalString(body, 'commentID')
     });
-    await comment.populate([{ path: 'author', select: USER_PREVIEW }, { path: 'post' }]);
+    await comment.populate([populateUser('author'), { path: 'post' }]);
     res.status(201).json(comment);
   });
 
   api.post('/get-comments-post', upload.none(), async (req, res) => {
     const comments = await Comment.find({ post: requireString(fields(req), '_id') }).populate(
-      'author',
-      USER_PREVIEW
+      populateUser('author')
     );
     res.json(comments);
   });
@@ -339,11 +349,9 @@ export function createApp({ uploadsDir, clientDir }: AppOptions): express.Expres
   });
 
   api.post('/get-comment-likes', upload.none(), async (req, res) => {
-    const comment = await Comment.findById(requireString(fields(req), '_id')).populate({
-      path: 'likes',
-      select: USER_PREVIEW,
-      transform: (like: unknown) => like ?? remoteUser
-    });
+    const comment = await Comment.findById(requireString(fields(req), '_id')).populate(
+      populateUser('likes')
+    );
     res.json(comment);
   });
 

@@ -4,6 +4,7 @@ import { FiltersPost } from '../../../services/post-service/filterPosts.ts';
 import { PostService } from '../../../services/post-service/postService.ts';
 import { setPageLayout } from '../../../helper/utils/dom.ts';
 import { elementCreate } from '../../../helper/utils/elementCreate.ts';
+import { renderAll } from '../../../helper/utils/renderAll.ts';
 import { feedPosts } from '../../templates/feedPostsPage.ts';
 import { paginationView } from '../../templates/paginationView.ts';
 import type { View } from './baseView.ts';
@@ -47,7 +48,7 @@ class FeedView implements View {
       FiltersPost.counterPosts(filter),
       FiltersPost.filterData(filter, currentPage, this.paginationLimit)
     ]);
-    const cards = await Promise.all(posts.map(post => feedPosts(post, DataService, PostService)));
+    const cards = await renderAll(posts, post => feedPosts(post, DataService, PostService));
     postsWrapper.replaceChildren(...cards);
     this.paginationList(paginationBlock, total, postsWrapper);
   }
