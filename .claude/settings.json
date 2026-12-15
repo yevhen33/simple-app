@@ -1,0 +1,12 @@
+{
+  "enabledPlugins": {
+    "stripe@claude-plugins-official": false,
+    "linear@claude-plugins-official": false,
+    "posthog@claude-plugins-official": false,
+    "ralph-loop@claude-plugins-official": false,
+    "sentry@claude-plugins-official": false,
+    "firecrawl@claude-plugins-official": false,
+    "figma@claude-plugins-official": false,
+    "resend@claude-plugins-official": true
+  }
+}
