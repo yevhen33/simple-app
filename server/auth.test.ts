@@ -5,7 +5,14 @@ import { createApp } from './app.ts';
 import { Comment } from './models/Comment.ts';
 import { Post } from './models/Post.ts';
 import { User } from './models/User.ts';
-import { registerUser, setupTestApp, signUp, testSession, type Agent } from './test/setup.ts';
+import {
+  placeUpload,
+  registerUser,
+  setupTestApp,
+  signUp,
+  testSession,
+  type Agent
+} from './test/setup.ts';
 
 const app = setupTestApp();
 
@@ -189,7 +196,10 @@ describe('the acting user comes from the session', () => {
   });
 
   it('ignores "user" in the body of a new post', async () => {
-    const res = await ann.post('/api/new-post').field('user', bobId).field('imageSrc', 'p.png');
+    const res = await ann
+      .post('/api/new-post')
+      .field('user', bobId)
+      .field('imageSrc', await placeUpload(app, 'p.png'));
     expect(res.status).toBe(201);
     expect(res.body.user._id).toBe(annId);
   });

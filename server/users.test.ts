@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { User } from './models/User.ts';
-import { registerUser, setupTestApp, signUp } from './test/setup.ts';
+import { placeUpload, registerUser, setupTestApp, signUp } from './test/setup.ts';
 
 const app = setupTestApp();
 
@@ -51,7 +51,7 @@ describe('users API', () => {
 
   it('lists only public profiles: no logins (emails), passwords or personal data', async () => {
     const { agent } = await signUp(app, {
-      foto: 'user-ann.png',
+      foto: await placeUpload(app, 'user-ann.png'),
       gender: 'female',
       date: '1990-01-01'
     });
