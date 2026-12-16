@@ -34,7 +34,7 @@ export class CommentView {
       elem: 'div',
       class: 'comment-elem',
       content: `<div class="comment-elem_user">
-          <div class="comment-elem_user_img"><img src="${escapeHtml(author.foto || NO_PHOTO)}" alt=""></div>
+          <div class="comment-elem_user_img"><img src="${escapeHtml(author.photo || NO_PHOTO)}" alt=""></div>
           <div class="comment-elem_user_name">${escapeHtml(author.name)}</div>
         </div>
         <div class="comment-elem_text">${escapeHtml(content)}</div>`,

@@ -39,7 +39,7 @@ describe('login form', () => {
       _id: 'u1',
       login: 'ann@example.com',
       name: 'Ann',
-      foto: '',
+      photo: '',
       gender: '',
       date: '',
       created: ''
@@ -53,7 +53,7 @@ describe('login form', () => {
       _id: 'u1',
       login: 'ann@example.com',
       name: 'Ann',
-      foto: ''
+      photo: ''
     });
     expect(window.location.hash).toBe('#/');
   });

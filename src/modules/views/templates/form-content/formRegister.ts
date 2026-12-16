@@ -3,7 +3,7 @@ export const registerContent = `
   <div class="form-foto">
     <div class="form-foto_title">Upload profile photo<br><span>(.jpg, .png, .webp)</span></div>
     <div class="form-foto_btn"><img src="./img/not-foto.png" alt="Profile photo"/></div>
-    <input type="file" name="foto" accept=".jpg, .jpeg, .png, .webp">
+    <input type="file" name="photo" accept=".jpg, .jpeg, .png, .webp">
     <div class="form-foto_text">Photo not selected. Drag and drop a file into this area</div>
   </div>
   <div class="form-input">

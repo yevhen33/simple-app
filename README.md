@@ -90,12 +90,35 @@ public/img            icons and placeholder images
 src/main.ts           client bootstrap
 src/modules/          router, services (API, forms, chat), views and templates
 src/sass/             styles (Sass modules)
-server/index.ts       connects to MongoDB, starts HTTP + socket.io
-server/app.ts         Express app factory with every /api route
+server/index.ts       connects to MongoDB, runs data migrations, starts HTTP + socket.io
+server/app.ts         Express app factory: middleware, /api routers, static files, errors
+server/routes/        /api routes by resource (session, users, uploads, posts, comments)
+server/migrations/    idempotent data migrations run on every start
 server/socket.ts      chat, online users and video-call signalling
 server/models/        Mongoose schemas
 server/lib/           sessions and auth, password hashing, safe upload handling, HTTP errors
 ```
+
+## API
+
+JSON in and out (multipart for image uploads). Every route but sign-up, login and the
+sign-up photo upload needs a session. Lists take `?page=&limit=` (20 by default, at most 50).
+
+| Method and path                                                             | What it does                                                                     |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `POST /api/session` · `DELETE /api/session` · `GET /api/me`                 | log in (401 on a wrong password), log out, who am I                              |
+| `GET /api/ice-servers`                                                      | STUN/TURN servers for video calls                                                |
+| `POST /api/users` · `GET /api/users`                                        | sign up (409 when the login is taken) · everyone else, public profiles           |
+| `GET`, `PATCH`, `DELETE /api/users/:id`                                     | a profile (full only for yourself) · change or delete your own                   |
+| `POST /api/uploads`                                                         | store an image (field `image`), answers `{ "name": "…" }`                        |
+| `DELETE /api/uploads/:name`                                                 | delete your photo                                                                |
+| `POST`, `DELETE /api/uploads/:name/filters`                                 | apply a filter (`{ "filter": "invert" }`) · restore the original                 |
+| `GET /api/posts` · `GET /api/posts/count`                                   | the feed (`?order=newest\|oldest&author=<id>`) · how many                        |
+| `POST /api/posts` · `GET`, `PATCH`, `DELETE /api/posts/:id`                 | create · read, edit or delete your own                                           |
+| `GET`, `PUT`, `DELETE /api/posts/:id/likes`                                 | who liked it · like · take the like back                                         |
+| `GET`, `POST /api/posts/:id/comments` · `GET /api/posts/:id/comments/count` | a page of comments with their replies · comment or reply (`parentId`) · how many |
+| `GET`, `PATCH`, `DELETE /api/comments/:id`                                  | read, edit or delete your own comment                                            |
+| `GET`, `PUT`, `DELETE /api/comments/:id/likes`                              | who liked it · like · take the like back                                         |
 
 ## Security notes
 

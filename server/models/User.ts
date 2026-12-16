@@ -16,7 +16,7 @@ const userSchema = new Schema({
     lowercase: true,
     match: [EMAIL, 'Login must be an email address']
   },
-  foto: { type: String, default: '' },
+  photo: { type: String, default: '' },
   gender: {
     type: String,
     default: '',

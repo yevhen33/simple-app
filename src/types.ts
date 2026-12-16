@@ -1,7 +1,7 @@
 export interface UserPreview {
   _id: string;
   name: string;
-  foto: string;
+  photo: string;
 }
 
 export interface User extends UserPreview {
@@ -12,12 +12,12 @@ export interface User extends UserPreview {
 }
 
 /** What the client keeps in memory about the signed-in user, loaded from /api/me. */
-export type CurrentUser = Pick<User, '_id' | 'login' | 'name' | 'foto'>;
+export type CurrentUser = Pick<User, '_id' | 'login' | 'name' | 'photo'>;
 
 export interface Post {
   _id: string;
-  titlePost: string;
-  descriptionPost: string;
+  title: string;
+  description: string;
   imageSrc: string;
   created: string;
   user: string;
@@ -44,7 +44,7 @@ export interface Comment {
   created: string;
   likes: string[];
   /** Set only on replies: the id of the top-level comment being answered. */
-  commentID?: string;
+  parentId?: string;
 }
 
 export interface CommentWithAuthor extends Omit<Comment, 'author'> {

@@ -43,7 +43,7 @@ describe('locationHandler', () => {
   });
 
   it('lets the page clean up when leaving it', async () => {
-    DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', foto: '' });
+    DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', photo: '' });
     const page = routes.get('/');
     if (!page) throw new Error('missing route');
     const destroy = vi.fn();
@@ -58,7 +58,7 @@ describe('locationHandler', () => {
 
   it('falls back to 404 if a page fails to render', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', foto: '' });
+    DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', photo: '' });
     vi.spyOn(DataService, 'getUsersList').mockRejectedValue(new Error('offline'));
 
     await go('#all');
@@ -69,12 +69,12 @@ describe('locationHandler', () => {
 describe('comments page', () => {
   it('still renders when one comment cannot be shown', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', foto: '' });
-    const author = { _id: 'u2', name: 'Bob', foto: '' };
+    DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', photo: '' });
+    const author = { _id: 'u2', name: 'Bob', photo: '' };
     vi.spyOn(DataService, 'getCommentTitle').mockResolvedValue({
       _id: 'p1',
-      titlePost: 'Post',
-      descriptionPost: '',
+      title: 'Post',
+      description: '',
       imageSrc: '',
       created: '2026-01-01',
       likes: [],

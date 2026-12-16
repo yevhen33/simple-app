@@ -35,7 +35,8 @@ describe('request ids', () => {
     expect(kept.headers['x-request-id']).toBe('from-proxy-42');
 
     const replaced = await app.request.get('/health').set('X-Request-Id', 'bad id with spaces');
-    expect(replaced.headers['x-request-id']).not.toContain('bad');
+    // Replaced by a generated UUID (which may itself contain "bad" as hex, so match the shape)
+    expect(replaced.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
   });
 });
 

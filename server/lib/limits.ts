@@ -1,8 +1,8 @@
 /** Input limits shared by the schemas and the request handlers; the client mirrors them. */
 export const LIMITS = {
   name: 100,
-  titlePost: 100,
-  descriptionPost: 2000,
+  title: 100,
+  description: 2000,
   comment: 1000,
   passwordMinChars: 8,
   // bcrypt ignores everything after 72 bytes, so longer passwords would be silently cut

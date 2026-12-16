@@ -14,8 +14,8 @@ const XSS = '<img src=x onerror="window.__pwned = true">';
 
 const post: FeedPost = {
   _id: 'p1',
-  titlePost: XSS,
-  descriptionPost: XSS,
+  title: XSS,
+  description: XSS,
   imageSrc: 'user-1.png',
   created: '2026-01-01T00:00:00Z',
   user: { _id: 'u1', name: XSS },
@@ -26,7 +26,7 @@ beforeEach(() => {
   // The signed-in user lives in module memory, so clearing localStorage is not enough
   DataService.clearSession();
   localStorage.clear();
-  DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', foto: '' });
+  DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', photo: '' });
 });
 
 describe('feedPosts', () => {
@@ -71,7 +71,7 @@ describe('paginationView', () => {
 
 describe('allUsersPage', () => {
   it('shows only the name and photo, without buttons, login or id', () => {
-    const card = allUsersPage({ _id: 'u2', name: 'Bob', foto: '' });
+    const card = allUsersPage({ _id: 'u2', name: 'Bob', photo: '' });
 
     expect(card.textContent?.trim()).toBe('Bob');
     expect(card.querySelector('button')).toBeNull();
@@ -79,14 +79,14 @@ describe('allUsersPage', () => {
   });
 
   it('escapes the name', () => {
-    const card = allUsersPage({ _id: 'u2', name: XSS, foto: '' });
+    const card = allUsersPage({ _id: 'u2', name: XSS, photo: '' });
     expect(card.querySelector('img[onerror]')).toBeNull();
   });
 });
 
 describe('changeUser page', () => {
   it("shows the error page for someone else's profile", async () => {
-    vi.spyOn(DataService, 'findUserID').mockResolvedValue({ _id: 'u2', name: 'Bob', foto: '' });
+    vi.spyOn(DataService, 'findUserID').mockResolvedValue({ _id: 'u2', name: 'Bob', photo: '' });
     const page = await changeUser('u2', DataService);
     expect(page.classList.contains('err')).toBe(true);
   });
@@ -96,7 +96,7 @@ describe('changeUser page', () => {
       _id: 'u1',
       login: 'a@b.c',
       name: 'Ann',
-      foto: '',
+      photo: '',
       gender: '',
       date: '',
       created: ''
@@ -116,8 +116,8 @@ describe('form limits', () => {
   it('caps text fields at the server limits', () => {
     const form = document.createElement('form');
     form.innerHTML = postContent() + formComment();
-    expect(form.querySelector('#titlePost')?.getAttribute('maxlength')).toBe('100');
-    expect(form.querySelector('#descriptionPost')?.getAttribute('maxlength')).toBe('2000');
+    expect(form.querySelector('#title')?.getAttribute('maxlength')).toBe('100');
+    expect(form.querySelector('#description')?.getAttribute('maxlength')).toBe('2000');
     expect(form.querySelector('[name="content"]')?.getAttribute('maxlength')).toBe('1000');
   });
 });

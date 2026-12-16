@@ -22,44 +22,42 @@ export class ApiError extends Error {
   }
 }
 
-type RequestBody = Record<string, string | number | boolean | Blob | undefined>;
-type Method = 'GET' | 'POST' | 'DELETE';
+type RequestBody = Record<string, string | number | boolean | undefined>;
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface NewUser {
   login: string;
   name: string;
   password: string;
-  foto?: string;
+  photo?: string;
   gender?: string;
   date?: string;
 }
 
 export interface UserChanges {
-  _id: string;
   name?: string;
   password?: string;
   /** Required by the server whenever `password` is set. */
   currentPassword?: string;
-  foto?: string;
+  photo?: string;
 }
 
 export interface NewPost {
   imageSrc: string;
-  titlePost?: string;
-  descriptionPost?: string;
+  title?: string;
+  description?: string;
 }
 
 export interface PostChanges {
-  _id: string;
-  titlePost?: string;
-  descriptionPost?: string;
+  title?: string;
+  description?: string;
   imageSrc?: string;
 }
 
 export interface NewComment {
   content: string;
-  post: string;
-  commentID?: string;
+  /** The top-level comment this one answers. */
+  parentId?: string;
 }
 
 const STORAGE_KEYS = {
@@ -105,24 +103,27 @@ function announceSessionChange(): void {
 let currentUser: CurrentUser | null = null;
 
 export function toCurrentUser(user: User): CurrentUser {
-  return { _id: user._id, login: user.login, name: user.name, foto: user.foto ?? '' };
+  return { _id: user._id, login: user.login, name: user.name, photo: user.photo ?? '' };
 }
 
 /** Page size for the users and comments lists; the server allows at most 50. */
 export const LIST_PAGE_SIZE = 20;
 
-async function sendRequest<T>(path: string, method: Method, body?: RequestBody): Promise<T> {
+async function sendRequest<T>(
+  path: string,
+  method: Method,
+  body?: RequestBody | FormData
+): Promise<T> {
   const init: RequestInit = { method };
-  if (body) {
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(body)) {
-      if (value === undefined) continue;
-      formData.append(key, value instanceof Blob ? value : String(value));
-    }
-    init.body = formData;
+  if (body instanceof FormData) {
+    init.body = body;
+  } else if (body) {
+    init.headers = { 'Content-Type': 'application/json' };
+    init.body = JSON.stringify(body);
   }
 
   const response = await fetch(`/api${path}`, init);
+  // 204 and bodies that are not JSON come back as null
   const data: unknown = await response.json().catch(() => null);
   if (response.status === 401) {
     // The server session is gone (logged out elsewhere, expired, account deleted)
@@ -137,6 +138,27 @@ async function sendRequest<T>(path: string, method: Method, body?: RequestBody):
     throw new ApiError(response.status, message);
   }
   return data as T;
+}
+
+const id = encodeURIComponent;
+
+/** null when the record is gone (404); other failures still throw. */
+async function orNull<T>(request: Promise<T>): Promise<T | null> {
+  try {
+    return await request;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+function pageQuery(params: Record<string, string | number | undefined>): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined) query.set(key, String(value));
+  }
+  const text = query.toString();
+  return text ? `?${text}` : '';
 }
 
 export const DataService = {
@@ -201,68 +223,85 @@ export const DataService = {
 
   // ---------- users ----------
   /** Ends the server session; local state is cleared separately by `clearSession`. */
-  signOut: () => sendRequest<string>('/logout', 'POST'),
-  /** Public profiles only: name and photo. */
+  signOut: () => sendRequest<null>('/session', 'DELETE'),
   /** STUN/TURN servers for video calls; TURN credentials are short-lived and per user. */
   getIceServers: () => sendRequest<RTCIceServer[]>('/ice-servers', 'GET'),
-  /** Everyone but the signed-in user, one page at a time. */
+  /** Everyone but the signed-in user, one page at a time; public profiles only. */
   getUsersList: (page = 1) =>
-    sendRequest<UserPreview[]>(`/get-users-list?page=${page}&limit=${LIST_PAGE_SIZE}`, 'GET'),
-  findUser: (params: { login: string; password: string }) =>
-    sendRequest<User | false>('/get-user', 'POST', params),
+    sendRequest<UserPreview[]>(`/users${pageQuery({ page, limit: LIST_PAGE_SIZE })}`, 'GET'),
+  /** Signs in; false for a wrong login or password. */
+  findUser: async (params: { login: string; password: string }): Promise<User | false> => {
+    try {
+      return await sendRequest<User>('/session', 'POST', params);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return false;
+      throw error;
+    }
+  },
   /** The full profile for yourself; for anyone else only name and photo. */
-  findUserID: (id: string) =>
-    sendRequest<User | UserPreview | false>('/get-user-id', 'POST', { _id: id }),
-  addNewUser: (user: NewUser) => sendRequest<User>('/new-user', 'POST', { ...user }),
-  deleteUser: (id: string) => sendRequest<string>('/delete-user', 'DELETE', { _id: id }),
-  upDataUser: (user: UserChanges) => sendRequest<User>('/change-user', 'POST', { ...user }),
+  findUserID: (userId: string) =>
+    orNull(sendRequest<User | UserPreview>(`/users/${id(userId)}`, 'GET')),
+  addNewUser: (user: NewUser) => sendRequest<User>('/users', 'POST', { ...user }),
+  deleteUser: (userId: string) => sendRequest<null>(`/users/${id(userId)}`, 'DELETE'),
+  upDataUser: (userId: string, changes: UserChanges) =>
+    sendRequest<User>(`/users/${id(userId)}`, 'PATCH', { ...changes }),
 
   // ---------- images ----------
-  uploadUserImg: (img: File) => sendRequest<string>('/upload-img', 'POST', { foto: img }),
-  deleteUserImg: (img: string) => sendRequest<string>('/delete-img', 'DELETE', { img }),
-  addFiltersImg: (src: string, filter: string) =>
-    sendRequest<string>('/img-filter-add', 'POST', { imgSrc: src, imgFilter: filter }),
+  /** Stores an image and returns the name to save in a profile or post. */
+  uploadUserImg: async (img: File): Promise<string> => {
+    const form = new FormData();
+    form.append('image', img);
+    return (await sendRequest<{ name: string }>('/uploads', 'POST', form)).name;
+  },
+  deleteUserImg: (name: string) => sendRequest<null>(`/uploads/${id(name)}`, 'DELETE'),
+  /** Filters stack; `resetFiltersImg` brings back the image as it was uploaded. */
+  addFiltersImg: (name: string, filter: string) =>
+    sendRequest<null>(`/uploads/${id(name)}/filters`, 'POST', { filter }),
+  resetFiltersImg: (name: string) => sendRequest<null>(`/uploads/${id(name)}/filters`, 'DELETE'),
 
   // ---------- posts ----------
-  addNewPost: (post: NewPost) => sendRequest<PostWithAuthor>('/new-post', 'POST', { ...post }),
-  getAllPosts: () => sendRequest<FeedPost[]>('/get-all-posts', 'GET'),
-  findPostID: (id: string) => sendRequest<Post | null>('/get-post', 'POST', { _id: id }),
-  deletePost: (id: string) => sendRequest<string>('/delete-post', 'DELETE', { _id: id }),
-  countPosts: () => sendRequest<number>('/get-count-posts', 'GET'),
-  countMyPosts: (id: string) => sendRequest<number>('/get-count-my-posts', 'POST', { _id: id }),
-  filterPostsId: (id: string, page?: number, limit?: number) =>
-    sendRequest<FeedPost[]>('/get-posts-id', 'POST', { _id: id, currentPage: page, limit }),
-  filterDatePosts: (page: number, limit: number, filter: 1 | -1) =>
-    sendRequest<FeedPost[]>('/get-date-posts', 'POST', { currentPage: page, limit, filter }),
-  editPostData: (post: PostChanges) => sendRequest<Post>('/edit-post', 'POST', { ...post }),
+  addNewPost: (post: NewPost) => sendRequest<PostWithAuthor>('/posts', 'POST', { ...post }),
+  /** Newest first, one page at a time. */
+  getAllPosts: (page = 1) => sendRequest<FeedPost[]>(`/posts${pageQuery({ page })}`, 'GET'),
+  findPostID: (postId: string) =>
+    orNull(sendRequest<PostWithAuthor>(`/posts/${id(postId)}`, 'GET')),
+  deletePost: (postId: string) => sendRequest<null>(`/posts/${id(postId)}`, 'DELETE'),
+  countPosts: () => sendRequest<number>('/posts/count', 'GET'),
+  countMyPosts: (userId: string) =>
+    sendRequest<number>(`/posts/count${pageQuery({ author: userId })}`, 'GET'),
+  filterPostsId: (userId: string, page?: number, limit?: number) =>
+    sendRequest<FeedPost[]>(`/posts${pageQuery({ author: userId, page, limit })}`, 'GET'),
+  filterDatePosts: (page: number, limit: number, order: 'newest' | 'oldest') =>
+    sendRequest<FeedPost[]>(`/posts${pageQuery({ page, limit, order })}`, 'GET'),
+  editPostData: (postId: string, changes: PostChanges) =>
+    sendRequest<Post>(`/posts/${id(postId)}`, 'PATCH', { ...changes }),
   /** `liked` is whether the signed-in user likes the post after this click. */
-  updateLikes: (id: string, liked: boolean) =>
-    sendRequest<Post>('/update-likes', 'POST', { _id: id, liked }),
-  likesPostID: (id: string) => sendRequest<PostWithLikes>('/get-post-likes', 'POST', { _id: id }),
+  updateLikes: (postId: string, liked: boolean) =>
+    sendRequest<Post>(`/posts/${id(postId)}/likes`, liked ? 'PUT' : 'DELETE'),
+  likesPostID: (postId: string) => sendRequest<PostWithLikes>(`/posts/${id(postId)}/likes`, 'GET'),
 
   // ---------- comments ----------
-  getCommentTitle: (id: string) =>
-    sendRequest<PostWithAuthor>('/get-comment-title', 'POST', { _id: id }),
-  addNewComment: (comment: NewComment) =>
-    sendRequest<CommentWithAuthor>('/new-comment', 'POST', { ...comment }),
+  getCommentTitle: (postId: string) => sendRequest<PostWithAuthor>(`/posts/${id(postId)}`, 'GET'),
+  addNewComment: (postId: string, comment: NewComment) =>
+    sendRequest<CommentWithAuthor>(`/posts/${id(postId)}/comments`, 'POST', { ...comment }),
   /** One page of top-level comments plus their replies. */
-  getCommentsPost: (id: string, page = 1) =>
-    sendRequest<CommentWithAuthor[]>('/get-comments-post', 'POST', {
-      _id: id,
-      currentPage: page,
-      limit: LIST_PAGE_SIZE
-    }),
-  countCommentsPost: (id: string) =>
-    sendRequest<number>('/get-count-comments', 'POST', { _id: id }),
-  deleteComment: (id: string) => sendRequest<string>('/delete-comment', 'DELETE', { _id: id }),
-  findCommentID: (id: string) => sendRequest<Comment | null>('/get-comment', 'POST', { _id: id }),
-  editComment: (id: string, content: string) =>
-    sendRequest<Comment>('/edit-comment', 'POST', { _id: id, content }),
-  /** `liked` is whether the user liked the comment before this click. */
-  updateCommentLikes: (id: string, liked: boolean) =>
-    sendRequest<string[]>('/update-comment-likes', 'POST', { _id: id, flag: liked }),
-  likesCommentID: (id: string) =>
-    sendRequest<CommentWithLikes>('/get-comment-likes', 'POST', { _id: id })
+  getCommentsPost: (postId: string, page = 1) =>
+    sendRequest<CommentWithAuthor[]>(
+      `/posts/${id(postId)}/comments${pageQuery({ page, limit: LIST_PAGE_SIZE })}`,
+      'GET'
+    ),
+  countCommentsPost: (postId: string) =>
+    sendRequest<number>(`/posts/${id(postId)}/comments/count`, 'GET'),
+  deleteComment: (commentId: string) => sendRequest<null>(`/comments/${id(commentId)}`, 'DELETE'),
+  findCommentID: (commentId: string) =>
+    orNull(sendRequest<Comment>(`/comments/${id(commentId)}`, 'GET')),
+  editComment: (commentId: string, content: string) =>
+    sendRequest<Comment>(`/comments/${id(commentId)}`, 'PATCH', { content }),
+  /** `liked` is whether the user likes the comment after this click. */
+  updateCommentLikes: (commentId: string, liked: boolean) =>
+    sendRequest<string[]>(`/comments/${id(commentId)}/likes`, liked ? 'PUT' : 'DELETE'),
+  likesCommentID: (commentId: string) =>
+    sendRequest<CommentWithLikes>(`/comments/${id(commentId)}/likes`, 'GET')
 };
 
 export type DataServiceType = typeof DataService;

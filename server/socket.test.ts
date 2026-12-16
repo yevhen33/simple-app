@@ -29,7 +29,7 @@ const clients: Socket[] = [];
 async function signIn(login: string, name: string): Promise<{ cookie: string; userId: string }> {
   const user = await registerUser(request, { login, name });
   const res = await request
-    .post('/api/get-user')
+    .post('/api/session')
     .field('login', login)
     .field('password', 'secret123');
   const cookies = res.headers['set-cookie'] as unknown as string[];
@@ -126,7 +126,7 @@ describe('socket handshake', () => {
   it('a password change closes the other sessions but keeps this one', async () => {
     const ann = await signIn('ann@example.com', 'Ann');
     const other = await request
-      .post('/api/get-user')
+      .post('/api/session')
       .field('login', 'ann@example.com')
       .field('password', 'secret123');
     const otherCookie = (other.headers['set-cookie'] as unknown as string[])
@@ -140,9 +140,8 @@ describe('socket handshake', () => {
     const closed = disconnected(theirs);
 
     const change = await request
-      .post('/api/change-user')
+      .patch(`/api/users/${ann.userId}`)
       .set('Cookie', ann.cookie)
-      .field('_id', ann.userId)
       .field('currentPassword', 'secret123')
       .field('password', 'brand-new-pass');
     expect(change.status).toBe(200);
@@ -155,7 +154,7 @@ describe('socket handshake', () => {
 
   it('refuses a session that was logged out', async () => {
     const ann = await signIn('ann@example.com', 'Ann');
-    await request.post('/api/logout').set('Cookie', ann.cookie);
+    await request.delete('/api/session').set('Cookie', ann.cookie);
 
     const error = await rejected(client(ann.cookie));
     expect(error.message).toBe(UNAUTHORIZED);
@@ -171,7 +170,7 @@ describe('sessions ending over HTTP', () => {
     await Promise.all([connected(tab), connected(otherDevice)]);
 
     const closed = disconnected(tab);
-    await request.post('/api/logout').set('Cookie', ann.cookie);
+    await request.delete('/api/session').set('Cookie', ann.cookie);
 
     expect(await closed).toBe('io server disconnect');
     expect(otherDevice.connected).toBe(true);
@@ -183,7 +182,7 @@ describe('sessions ending over HTTP', () => {
     await Promise.all(sockets.map(connected));
 
     const closed = Promise.all(sockets.map(disconnected));
-    await request.delete('/api/delete-user').set('Cookie', ann.cookie).field('_id', ann.userId);
+    await request.delete(`/api/users/${ann.userId}`).set('Cookie', ann.cookie);
 
     expect(await closed).toEqual(['io server disconnect', 'io server disconnect']);
   });

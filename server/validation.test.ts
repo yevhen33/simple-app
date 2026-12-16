@@ -7,7 +7,7 @@ const app = setupTestApp();
 const long = (length: number) => 'x'.repeat(length);
 
 function register(fields: Record<string, string>) {
-  const req = app.request.post('/api/new-user');
+  const req = app.request.post('/api/users');
   const all = { login: 'eve@example.com', name: 'Eve', password: 'secret123', ...fields };
   for (const [key, value] of Object.entries(all)) req.field(key, value);
   return req;
@@ -72,8 +72,7 @@ describe('profile change', () => {
   it('applies the new-password rules', async () => {
     const change = (password: string) =>
       ann
-        .post('/api/change-user')
-        .field('_id', annId)
+        .patch(`/api/users/${annId}`)
         .field('currentPassword', 'secret123')
         .field('password', password);
     expect((await change('short')).status).toBe(400);
@@ -82,9 +81,9 @@ describe('profile change', () => {
   });
 
   it('refuses an invalid gender or date', async () => {
-    const gender = await ann.post('/api/change-user').field('_id', annId).field('gender', 'x');
+    const gender = await ann.patch(`/api/users/${annId}`).field('gender', 'x');
     expect(gender.status).toBe(400);
-    const date = await ann.post('/api/change-user').field('_id', annId).field('date', '1990-13-01');
+    const date = await ann.patch(`/api/users/${annId}`).field('date', '1990-13-01');
     expect(date.status).toBe(400);
   });
 });
@@ -96,44 +95,37 @@ describe('posts and comments', () => {
   beforeEach(async () => {
     ({ agent: ann } = await signUp(app));
     const post = await ann
-      .post('/api/new-post')
+      .post('/api/posts')
       .field('imageSrc', await placeUpload(app, 'user-post.png'));
     postId = post.body._id;
   });
 
   it.each([
-    ['titlePost', LIMITS.titlePost],
-    ['descriptionPost', LIMITS.descriptionPost]
+    ['title', LIMITS.title],
+    ['description', LIMITS.description]
   ])('limits %s to %i characters on create and edit', async (field, max) => {
     const image = await placeUpload(app, 'user-other.png');
     const tooLong = await ann
-      .post('/api/new-post')
+      .post('/api/posts')
       .field('imageSrc', image)
       .field(field, long(max + 1));
     expect(tooLong.status).toBe(400);
-    const atLimit = await ann
-      .post('/api/new-post')
-      .field('imageSrc', image)
-      .field(field, long(max));
+    const atLimit = await ann.post('/api/posts').field('imageSrc', image).field(field, long(max));
     expect(atLimit.status).toBe(201);
 
-    const edit = await ann
-      .post('/api/edit-post')
-      .field('_id', postId)
-      .field(field, long(max + 1));
+    const edit = await ann.patch(`/api/posts/${postId}`).field(field, long(max + 1));
     expect(edit.status).toBe(400);
   });
 
   it(`limits comments to ${LIMITS.comment} characters on create and edit`, async () => {
     const create = (content: string) =>
-      ann.post('/api/new-comment').field('post', postId).field('content', content);
+      ann.post(`/api/posts/${postId}/comments`).field('content', content);
     expect((await create(long(LIMITS.comment + 1))).status).toBe(400);
     const ok = await create(long(LIMITS.comment));
     expect(ok.status).toBe(201);
 
     const edit = await ann
-      .post('/api/edit-comment')
-      .field('_id', ok.body._id)
+      .patch(`/api/comments/${ok.body._id}`)
       .field('content', long(LIMITS.comment + 1));
     expect(edit.status).toBe(400);
   });

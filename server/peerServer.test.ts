@@ -39,7 +39,7 @@ afterEach(async () => {
 async function sessionCookie(): Promise<string> {
   await registerUser(request);
   const res = await request
-    .post('/api/get-user')
+    .post('/api/session')
     .field('login', 'ann@example.com')
     .field('password', 'secret123');
   const cookie = (res.headers['set-cookie'] as unknown as string[])

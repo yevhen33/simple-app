@@ -7,11 +7,16 @@ import { createSessionMiddleware } from './lib/auth.ts';
 import { logger } from './lib/logger.ts';
 import { scheduleOrphanCleanup } from './lib/orphanUploads.ts';
 import { handleShutdownSignals } from './lib/shutdown.ts';
+import { renameFields } from './migrations/renameFields.ts';
+import { stripUploadsPrefix } from './migrations/stripUploadsPrefix.ts';
 import { attachSocket, endSockets } from './socket.ts';
 
 try {
   await connectDB(config.mongoUri);
   logger.info('Connected to MongoDB');
+  // Field names first: the prefix migration works on the new ones
+  await renameFields(logger);
+  await stripUploadsPrefix(logger);
 } catch (err) {
   logger.fatal({ err }, 'Could not connect to MongoDB');
   process.exit(1);

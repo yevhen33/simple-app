@@ -12,9 +12,9 @@ let ann: Agent;
 
 async function createPost(title: string, created?: Date) {
   const res = await ann
-    .post('/api/new-post')
-    .field('titlePost', title)
-    .field('descriptionPost', `About ${title}`)
+    .post('/api/posts')
+    .field('title', title)
+    .field('description', `About ${title}`)
     .field('imageSrc', await placeUpload(app, `${title}.png`));
   if (created) await Post.findByIdAndUpdate(res.body._id, { created });
   return res.body as { _id: string; user: { name: string } };
@@ -37,72 +37,55 @@ describe('posts API', () => {
     await createPost('mid', new Date('2021-01-01'));
     await createPost('new', new Date('2022-01-01'));
 
-    const newest = await ann
-      .post('/api/get-date-posts')
-      .field('currentPage', '1')
-      .field('limit', '2')
-      .field('filter', '-1');
-    expect(newest.body.map((p: { titlePost: string }) => p.titlePost)).toEqual(['new', 'mid']);
+    const newest = await ann.get('/api/posts').query({ order: 'newest', page: '1', limit: '2' });
+    expect(newest.body.map((p: { title: string }) => p.title)).toEqual(['new', 'mid']);
 
     const oldestSecondPage = await ann
-      .post('/api/get-date-posts')
-      .field('currentPage', '2')
-      .field('limit', '2')
-      .field('filter', '1');
-    expect(oldestSecondPage.body.map((p: { titlePost: string }) => p.titlePost)).toEqual(['new']);
+      .get('/api/posts')
+      .query({ order: 'oldest', page: '2', limit: '2' });
+    expect(oldestSecondPage.body.map((p: { title: string }) => p.title)).toEqual(['new']);
 
-    expect((await ann.get('/api/get-count-posts')).body).toBe(3);
+    expect((await ann.get('/api/posts/count')).body).toBe(3);
   });
 
   it('counts and lists only my posts', async () => {
     await createPost('mine');
     const bob = await signUp(app, { login: 'bob@example.com', name: 'Bob' });
-    await bob.agent.post('/api/new-post').field('imageSrc', await placeUpload(app, 'bob.png'));
+    await bob.agent.post('/api/posts').field('imageSrc', await placeUpload(app, 'bob.png'));
 
-    const count = await ann.post('/api/get-count-my-posts').field('_id', userId);
+    const count = await ann.get('/api/posts/count').query({ author: userId });
     expect(count.body).toBe(1);
 
-    const mine = await ann.post('/api/get-posts-id').field('_id', userId);
+    const mine = await ann.get('/api/posts').query({ author: userId });
     expect(mine.body).toHaveLength(1);
   });
 
   it('edits only title, description and image', async () => {
     const post = await createPost('draft');
     const res = await ann
-      .post('/api/edit-post')
-      .field('_id', post._id)
-      .field('titlePost', 'final')
+      .patch(`/api/posts/${post._id}`)
+      .field('title', 'final')
       .field('user', 'someone-else');
 
-    expect(res.body).toMatchObject({ titlePost: 'final', user: userId });
+    expect(res.body).toMatchObject({ title: 'final', user: userId });
   });
 
   it('likes and unlikes with the "liked" flag, idempotently', async () => {
     const post = await createPost('flag');
     const like = (liked: string) =>
-      ann.post('/api/update-likes').field('_id', post._id).field('liked', liked);
+      ann[liked === 'true' ? 'put' : 'delete'](`/api/posts/${post._id}/likes`);
 
     await like('true');
     expect((await like('true')).body.likes).toEqual([userId]);
     expect((await like('false')).body.likes).toEqual([]);
-
-    const missing = await ann.post('/api/update-likes').field('_id', post._id);
-    expect(missing.status).toBe(400);
   });
 
-  it('still accepts the likes list from clients loaded before 2.1', async () => {
+  it('lists who liked a post', async () => {
     const post = await createPost('liked');
-    const res = await ann
-      .post('/api/update-likes')
-      .field('_id', post._id)
-      .field('likes', JSON.stringify([userId, userId]));
-    expect(res.body.likes).toEqual([userId]);
+    await ann.put(`/api/posts/${post._id}/likes`);
 
-    const likes = await ann.post('/api/get-post-likes').field('_id', post._id);
+    const likes = await ann.get(`/api/posts/${post._id}/likes`);
     expect(likes.body.likes[0]).toMatchObject({ name: 'Ann' });
-
-    const bad = await ann.post('/api/update-likes').field('_id', post._id).field('likes', 'a,b');
-    expect(bad.status).toBe(400);
   });
 
   it('deleting a post removes its comments and image', async () => {
@@ -111,7 +94,7 @@ describe('posts API', () => {
     await writeFile(image, 'x');
     await Comment.create({ content: 'bye!', author: userId, post: post._id });
 
-    await ann.delete('/api/delete-post').field('_id', post._id);
+    await ann.delete(`/api/posts/${post._id}`);
 
     expect(await Post.countDocuments()).toBe(0);
     expect(await Comment.countDocuments()).toBe(0);
@@ -121,14 +104,14 @@ describe('posts API', () => {
   it('deleting a user removes their posts, comments and likes elsewhere', async () => {
     const bob = await signUp(app, { login: 'bob@example.com', name: 'Bob' });
     const bobPost = await bob.agent
-      .post('/api/new-post')
+      .post('/api/posts')
       .field('imageSrc', await placeUpload(app, 'bob.png'));
     await createPost('ann-post');
     await Post.findByIdAndUpdate(bobPost.body._id, { likes: [userId] });
     await Comment.create({ content: 'nice one', author: userId, post: bobPost.body._id });
 
-    const res = await ann.delete('/api/delete-user').field('_id', userId);
-    expect(res.status).toBe(200);
+    const res = await ann.delete(`/api/users/${userId}`);
+    expect(res.status).toBe(204);
 
     expect(await Post.countDocuments()).toBe(1);
     expect(await Comment.countDocuments()).toBe(0);

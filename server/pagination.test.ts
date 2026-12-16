@@ -26,7 +26,7 @@ async function insertPosts(count: number) {
     Array.from({ length: count }, (_, i) => ({
       user: annId,
       imageSrc: 'x.png',
-      titlePost: `post ${i}`,
+      title: `post ${i}`,
       created: new Date(base - i * 1000)
     }))
   );
@@ -37,18 +37,16 @@ describe('posts', () => {
 
   it.each([
     [
-      'get-date-posts',
-      (limit?: string) => ann.post('/api/get-date-posts').field(limit ? { limit } : {})
-    ],
-    [
-      'get-posts-id',
+      'oldest first',
       (limit?: string) =>
-        ann.post('/api/get-posts-id').field({ _id: annId, ...(limit ? { limit } : {}) })
+        ann.get('/api/posts').query({ order: 'oldest', ...(limit ? { limit } : {}) })
     ],
     [
-      'get-all-posts',
-      (limit?: string) => ann.get('/api/get-all-posts').query(limit ? { limit } : {})
-    ]
+      'by author',
+      (limit?: string) =>
+        ann.get('/api/posts').query({ author: annId, ...(limit ? { limit } : {}) })
+    ],
+    ['newest first', (limit?: string) => ann.get('/api/posts').query(limit ? { limit } : {})]
   ])('%s pages by default and caps the limit', async (_name, list) => {
     expect((await list()).body).toHaveLength(DEFAULT_PAGE_SIZE);
     expect((await list('1000000')).body).toHaveLength(MAX_PAGE_SIZE);
@@ -56,9 +54,9 @@ describe('posts', () => {
   });
 
   it('get-all-posts walks pages newest first', async () => {
-    const page = (n: number) => ann.get('/api/get-all-posts').query({ page: n, limit: 25 });
+    const page = (n: number) => ann.get('/api/posts').query({ page: n, limit: 25 });
     const titles = [...(await page(1)).body, ...(await page(2)).body, ...(await page(3)).body].map(
-      (post: { titlePost: string }) => post.titlePost
+      (post: { title: string }) => post.title
     );
     expect(titles).toHaveLength(TOTAL);
     expect(titles[0]).toBe('post 0');
@@ -78,12 +76,10 @@ describe('users list', () => {
   });
 
   it('pages by default, caps the limit and leaves you out', async () => {
-    expect((await ann.get('/api/get-users-list')).body).toHaveLength(DEFAULT_PAGE_SIZE);
-    expect((await ann.get('/api/get-users-list').query({ limit: 1000 })).body).toHaveLength(
-      MAX_PAGE_SIZE
-    );
+    expect((await ann.get('/api/users')).body).toHaveLength(DEFAULT_PAGE_SIZE);
+    expect((await ann.get('/api/users').query({ limit: 1000 })).body).toHaveLength(MAX_PAGE_SIZE);
 
-    const last = await ann.get('/api/get-users-list').query({ page: 2, limit: MAX_PAGE_SIZE });
+    const last = await ann.get('/api/users').query({ page: 2, limit: MAX_PAGE_SIZE });
     expect(last.body).toHaveLength(TOTAL - MAX_PAGE_SIZE);
     const names = last.body.map((user: { name: string }) => user.name);
     expect(names).not.toContain('Ann');
@@ -114,34 +110,32 @@ describe('comments', () => {
         post: postId,
         author: annId,
         content: `reply ${i}`,
-        commentID: parent._id.toString()
+        parentId: parent._id.toString()
       }))
     );
   });
 
   it('pages top-level comments and sends only the replies of that page', async () => {
-    const first = await ann.post('/api/get-comments-post').field('_id', postId);
-    const topLevel = first.body.filter((c: { commentID?: string }) => !c.commentID);
-    const replies = first.body.filter((c: { commentID?: string }) => c.commentID);
+    const first = await ann.get(`/api/posts/${postId}/comments`);
+    const topLevel = first.body.filter((c: { parentId?: string }) => !c.parentId);
+    const replies = first.body.filter((c: { parentId?: string }) => c.parentId);
 
     expect(topLevel).toHaveLength(DEFAULT_PAGE_SIZE);
     expect(topLevel[0].content).toBe('comment 0');
     expect(replies.map((r: { content: string }) => r.content)).toEqual(['reply 0', 'reply 1']);
 
     const capped = await ann
-      .post('/api/get-comments-post')
-      .field({ _id: postId, limit: '1000', currentPage: '2' });
-    const cappedTop = capped.body.filter((c: { commentID?: string }) => !c.commentID);
+      .get(`/api/posts/${postId}/comments`)
+      .query({ limit: '1000', page: '2' });
+    const cappedTop = capped.body.filter((c: { parentId?: string }) => !c.parentId);
     expect(cappedTop).toHaveLength(TOTAL - MAX_PAGE_SIZE);
     expect(capped.body.at(-1).content).toBe('reply 2');
   });
 
   it('counts every comment of a post, replies included', async () => {
-    const res = await ann.post('/api/get-count-comments').field('_id', postId);
+    const res = await ann.get(`/api/posts/${postId}/comments/count`);
     expect(res.body).toBe(TOTAL + 3);
-    const none = await ann
-      .post('/api/get-count-comments')
-      .field('_id', new Types.ObjectId().toString());
+    const none = await ann.get(`/api/posts/${new Types.ObjectId().toString()}/comments/count`);
     expect(none.body).toBe(0);
   });
 });

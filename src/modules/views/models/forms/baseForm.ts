@@ -14,7 +14,7 @@ export interface BasicFormOptions {
   content: string;
   btn: string;
   title?: string;
-  bottonText?: string;
+  footerText?: string;
   changeText?: string;
   /** Id of the record the form edits; read back by the submit handlers. */
   user?: string;
@@ -29,7 +29,7 @@ export class BasicForm {
   }
 
   render(): HTMLElement {
-    const { parent, content, btn, title = '', bottonText = '', changeText = '' } = this.options;
+    const { parent, content, btn, title = '', footerText = '', changeText = '' } = this.options;
     const location = this.options.location ?? '';
     const href = location === HISTORY_BACK ? '#' : escapeHtml(location);
 
@@ -39,7 +39,7 @@ export class BasicForm {
         <div class="form-title">${title}<br><span>${escapeHtml(this.options.user ?? '')}</span></div>
         ${content}
         <button class="btn">${btn}</button>
-        <div class="form-change">${bottonText} <a href="${href}"><span id="exit">${changeText}</span></a></div>
+        <div class="form-change">${footerText} <a href="${href}"><span id="exit">${changeText}</span></a></div>
       </form>`;
 
     const form = parent.querySelector('form');

@@ -17,34 +17,36 @@ import {
 
 const app = setupTestApp();
 
-const PROTECTED_ROUTES: ReadonlyArray<readonly ['get' | 'post' | 'delete', string]> = [
+const ID = '000000000000000000000001';
+type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
+const PROTECTED_ROUTES: ReadonlyArray<readonly [Method, string]> = [
   ['get', '/api/me'],
-  ['get', '/api/get-users-list'],
-  ['post', '/api/get-user-id'],
-  ['delete', '/api/delete-user'],
-  ['post', '/api/change-user'],
-  ['delete', '/api/delete-img'],
-  ['post', '/api/img-filter-add'],
-  ['post', '/api/new-post'],
-  ['get', '/api/get-all-posts'],
-  ['post', '/api/get-post'],
-  ['delete', '/api/delete-post'],
-  ['post', '/api/get-posts-id'],
-  ['post', '/api/get-date-posts'],
-  ['get', '/api/get-count-posts'],
-  ['post', '/api/get-count-my-posts'],
-  ['post', '/api/edit-post'],
-  ['post', '/api/update-likes'],
-  ['post', '/api/get-post-likes'],
-  ['post', '/api/get-comment-title'],
-  ['post', '/api/new-comment'],
-  ['post', '/api/get-comments-post'],
-  ['post', '/api/get-count-comments'],
-  ['delete', '/api/delete-comment'],
-  ['post', '/api/get-comment'],
-  ['post', '/api/edit-comment'],
-  ['post', '/api/update-comment-likes'],
-  ['post', '/api/get-comment-likes']
+  ['get', '/api/ice-servers'],
+  ['get', '/api/users'],
+  ['get', `/api/users/${ID}`],
+  ['patch', `/api/users/${ID}`],
+  ['delete', `/api/users/${ID}`],
+  ['delete', '/api/uploads/a.png'],
+  ['post', '/api/uploads/a.png/filters'],
+  ['delete', '/api/uploads/a.png/filters'],
+  ['get', '/api/posts'],
+  ['get', '/api/posts/count'],
+  ['post', '/api/posts'],
+  ['get', `/api/posts/${ID}`],
+  ['patch', `/api/posts/${ID}`],
+  ['delete', `/api/posts/${ID}`],
+  ['get', `/api/posts/${ID}/likes`],
+  ['put', `/api/posts/${ID}/likes`],
+  ['delete', `/api/posts/${ID}/likes`],
+  ['get', `/api/posts/${ID}/comments`],
+  ['get', `/api/posts/${ID}/comments/count`],
+  ['post', `/api/posts/${ID}/comments`],
+  ['get', `/api/comments/${ID}`],
+  ['patch', `/api/comments/${ID}`],
+  ['delete', `/api/comments/${ID}`],
+  ['get', `/api/comments/${ID}/likes`],
+  ['put', `/api/comments/${ID}/likes`],
+  ['delete', `/api/comments/${ID}/likes`]
 ];
 
 function sessionCookie(res: supertest.Response): string | undefined {
@@ -57,7 +59,7 @@ function login(
   password = 'secret123',
   email = 'ann@example.com'
 ) {
-  return client.post('/api/get-user').field('login', email).field('password', password);
+  return client.post('/api/session').field('login', email).field('password', password);
 }
 
 describe('without a session', () => {
@@ -68,10 +70,7 @@ describe('without a session', () => {
 
   it('a 401 does not leak data even when the body names a real user', async () => {
     const user = await registerUser(app.request);
-    const res = await app.request
-      .post('/api/change-user')
-      .field('_id', user._id)
-      .field('password', 'hacked123');
+    const res = await app.request.patch(`/api/users/${user._id}`).field('password', 'hacked123');
     expect(res.status).toBe(401);
     expect((await login(app.request)).body).toMatchObject({ name: 'Ann' });
   });
@@ -92,7 +91,7 @@ describe('login, me and logout', () => {
     await registerUser(app.request);
     const res = await login(app.request, 'wrong-password');
 
-    expect(res.body).toBe(false);
+    expect(res.status).toBe(401);
     expect(sessionCookie(res)).toBeUndefined();
   });
 
@@ -117,7 +116,7 @@ describe('login, me and logout', () => {
     const cookie = sessionCookie(res)?.split(';')[0] ?? '';
 
     expect((await app.request.get('/api/me').set('Cookie', cookie)).status).toBe(200);
-    const out = await app.request.post('/api/logout').set('Cookie', cookie);
+    const out = await app.request.delete('/api/session').set('Cookie', cookie);
     expect(sessionCookie(out)).toMatch(/Expires=Thu, 01 Jan 1970/);
     expect((await app.request.get('/api/me').set('Cookie', cookie)).status).toBe(401);
   });
@@ -128,7 +127,7 @@ describe('login, me and logout', () => {
     const first = sessionCookie(await login(app.request))?.split(';')[0] ?? '';
 
     const second = await app.request
-      .post('/api/get-user')
+      .post('/api/session')
       .set('Cookie', first)
       .field('login', 'bob@example.com')
       .field('password', 'secret123');
@@ -140,13 +139,13 @@ describe('login, me and logout', () => {
   });
 
   it('logout without a session is harmless', async () => {
-    expect((await app.request.post('/api/logout')).status).toBe(200);
+    expect((await app.request.delete('/api/session')).status).toBe(204);
   });
 
   it('a session of a deleted user stops working', async () => {
     const { agent, user } = await signUp(app);
     await User.findByIdAndDelete(user._id);
-    expect((await agent.get('/api/get-all-posts')).status).toBe(401);
+    expect((await agent.get('/api/posts')).status).toBe(401);
   });
 
   it('marks the cookie Secure when configured, behind an HTTPS proxy', async () => {
@@ -157,7 +156,7 @@ describe('login, me and logout', () => {
     });
     await registerUser(app.request);
     const res = await supertest(secureApp)
-      .post('/api/get-user')
+      .post('/api/session')
       .set('X-Forwarded-Proto', 'https')
       .field('login', 'ann@example.com')
       .field('password', 'secret123');
@@ -199,7 +198,7 @@ describe('the acting user comes from the session', () => {
 
   it('ignores "user" in the body of a new post', async () => {
     const res = await ann
-      .post('/api/new-post')
+      .post('/api/posts')
       .field('user', bobId)
       .field('imageSrc', await placeUpload(app, 'p.png'));
     expect(res.status).toBe(201);
@@ -209,10 +208,9 @@ describe('the acting user comes from the session', () => {
   it('ignores "author" in the body of a new comment', async () => {
     const post = await Post.create({ user: annId, imageSrc: 'p.png' });
     const res = await ann
-      .post('/api/new-comment')
+      .post(`/api/posts/${post._id.toString()}/comments`)
       .field('content', 'hi')
-      .field('author', bobId)
-      .field('post', post._id.toString());
+      .field('author', bobId);
     expect(res.body.author._id).toBe(annId);
   });
 
@@ -220,17 +218,13 @@ describe('the acting user comes from the session', () => {
     const post = await Post.create({ user: annId, imageSrc: 'p.png', likes: [bobId] });
     const id = post._id.toString();
 
-    // Ann tries to drop Bob's like and add her own
-    const liked = await ann
-      .post('/api/update-likes')
-      .field('_id', id)
-      .field('likes', JSON.stringify([annId]));
+    // Ann likes the post: only her own like is added, Bob's stays
+    const liked = await ann.put(`/api/posts/${id}/likes`).field('likes', JSON.stringify([annId]));
     expect(liked.body.likes.sort()).toEqual([annId, bobId].sort());
 
-    // Ann takes her like back, and tries to add a fake one for someone else
+    // Ann takes her like back; a body naming other users changes nothing for them
     const unliked = await ann
-      .post('/api/update-likes')
-      .field('_id', id)
+      .delete(`/api/posts/${id}/likes`)
       .field('likes', JSON.stringify([bobId, 'someone-else']));
     expect(unliked.body.likes).toEqual([bobId]);
   });
@@ -239,11 +233,7 @@ describe('the acting user comes from the session', () => {
     const post = await Post.create({ user: annId, imageSrc: 'p.png' });
     const comment = await Comment.create({ content: 'c', author: annId, post: post._id });
 
-    const res = await bob
-      .post('/api/update-comment-likes')
-      .field('_id', comment._id.toString())
-      .field('user', annId)
-      .field('flag', 'false');
+    const res = await bob.put(`/api/comments/${comment._id.toString()}/likes`).field('user', annId);
     expect(res.body).toEqual([bobId]);
   });
 });
@@ -261,8 +251,8 @@ describe('rate limiting', () => {
     );
     await registerUser(app.request);
 
-    expect((await login(limited, 'wrong-1')).status).toBe(200);
-    expect((await login(limited, 'wrong-2')).status).toBe(200);
+    expect((await login(limited, 'wrong-1')).status).toBe(401);
+    expect((await login(limited, 'wrong-2')).status).toBe(401);
     const blocked = await login(limited);
     expect(blocked.status).toBe(429);
     expect(blocked.body).toEqual({ error: 'Too many attempts, try again later' });
@@ -279,7 +269,7 @@ describe('rate limiting', () => {
     await registerUser(limited, { login: 'a@example.com' });
     await registerUser(limited, { login: 'b@example.com' });
     const res = await limited
-      .post('/api/new-user')
+      .post('/api/users')
       .field('login', 'c@example.com')
       .field('name', 'C')
       .field('password', 'secret123');
@@ -297,7 +287,7 @@ describe('rate limiting', () => {
     );
     const attempt = (ip: string) =>
       limited
-        .post('/api/get-user')
+        .post('/api/session')
         .set('X-Forwarded-For', ip)
         .field('login', 'nobody@example.com')
         .field('password', 'x');
@@ -305,7 +295,7 @@ describe('rate limiting', () => {
     await attempt('203.0.113.1');
     await attempt('203.0.113.1');
     expect((await attempt('203.0.113.1')).status).toBe(429);
-    expect((await attempt('203.0.113.2')).status).toBe(200);
+    expect((await attempt('203.0.113.2')).status).toBe(401);
   });
 
   it('limits anonymous uploads per IP and signed-in uploads per user', async () => {
@@ -318,8 +308,8 @@ describe('rate limiting', () => {
     const png = await new Jimp({ width: 2, height: 2, color: 0xff0000ff }).getBuffer('image/png');
     const upload = (client: Agent | ReturnType<typeof supertest>) =>
       client
-        .post('/api/upload-img')
-        .attach('foto', png, { filename: 'a.png', contentType: 'image/png' });
+        .post('/api/uploads')
+        .attach('image', png, { filename: 'a.png', contentType: 'image/png' });
 
     const anonymous = supertest(limitedApp);
     await upload(anonymous);
@@ -330,12 +320,12 @@ describe('rate limiting', () => {
     await registerUser(app.request);
     const agent = supertest.agent(limitedApp);
     await login(agent);
-    for (let i = 0; i < 3; i++) expect((await upload(agent)).status).toBe(200);
+    for (let i = 0; i < 3; i++) expect((await upload(agent)).status).toBe(201);
     expect((await upload(agent)).status).toBe(429);
 
     await registerUser(app.request, { login: 'bob@example.com' });
     const other = supertest.agent(limitedApp);
     await login(other, 'secret123', 'bob@example.com');
-    expect((await upload(other)).status).toBe(200);
+    expect((await upload(other)).status).toBe(201);
   });
 });
