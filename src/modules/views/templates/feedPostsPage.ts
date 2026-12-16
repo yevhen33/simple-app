@@ -24,8 +24,8 @@ export async function feedPosts(
        </div>`
     : '';
 
-  const comments = await Data.getCommentsPost(post._id);
-  const commentCounter = comments.length > 0 ? `Comments: ${comments.length}` : '';
+  const commentCount = await Data.countCommentsPost(post._id);
+  const commentCounter = commentCount > 0 ? `Comments: ${commentCount}` : '';
 
   const wrapper = elementCreate({
     elem: 'div',

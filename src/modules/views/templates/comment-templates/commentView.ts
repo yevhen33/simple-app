@@ -37,7 +37,9 @@ export class CommentView {
           <div class="comment-elem_user_img"><img src="${escapeHtml(author.foto || NO_PHOTO)}" alt=""></div>
           <div class="comment-elem_user_name">${escapeHtml(author.name)}</div>
         </div>
-        <div class="comment-elem_text">${escapeHtml(content)}</div>`
+        <div class="comment-elem_text">${escapeHtml(content)}</div>`,
+      attName: 'data-comment',
+      att: this.comment._id
     });
 
     wrapper.append(

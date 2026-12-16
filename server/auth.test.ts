@@ -38,6 +38,7 @@ const PROTECTED_ROUTES: ReadonlyArray<readonly ['get' | 'post' | 'delete', strin
   ['post', '/api/get-comment-title'],
   ['post', '/api/new-comment'],
   ['post', '/api/get-comments-post'],
+  ['post', '/api/get-count-comments'],
   ['delete', '/api/delete-comment'],
   ['post', '/api/get-comment'],
   ['post', '/api/edit-comment'],

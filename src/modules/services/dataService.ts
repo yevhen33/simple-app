@@ -108,6 +108,9 @@ export function toCurrentUser(user: User): CurrentUser {
   return { _id: user._id, login: user.login, name: user.name, foto: user.foto ?? '' };
 }
 
+/** Page size for the users and comments lists; the server allows at most 50. */
+export const LIST_PAGE_SIZE = 20;
+
 async function sendRequest<T>(path: string, method: Method, body?: RequestBody): Promise<T> {
   const init: RequestInit = { method };
   if (body) {
@@ -200,7 +203,9 @@ export const DataService = {
   /** Ends the server session; local state is cleared separately by `clearSession`. */
   signOut: () => sendRequest<string>('/logout', 'POST'),
   /** Public profiles only: name and photo. */
-  getUsersList: () => sendRequest<UserPreview[]>('/get-users-list', 'GET'),
+  /** Everyone but the signed-in user, one page at a time. */
+  getUsersList: (page = 1) =>
+    sendRequest<UserPreview[]>(`/get-users-list?page=${page}&limit=${LIST_PAGE_SIZE}`, 'GET'),
   findUser: (params: { login: string; password: string }) =>
     sendRequest<User | false>('/get-user', 'POST', params),
   /** The full profile for yourself; for anyone else only name and photo. */
@@ -238,8 +243,15 @@ export const DataService = {
     sendRequest<PostWithAuthor>('/get-comment-title', 'POST', { _id: id }),
   addNewComment: (comment: NewComment) =>
     sendRequest<CommentWithAuthor>('/new-comment', 'POST', { ...comment }),
-  getCommentsPost: (id: string) =>
-    sendRequest<CommentWithAuthor[]>('/get-comments-post', 'POST', { _id: id }),
+  /** One page of top-level comments plus their replies. */
+  getCommentsPost: (id: string, page = 1) =>
+    sendRequest<CommentWithAuthor[]>('/get-comments-post', 'POST', {
+      _id: id,
+      currentPage: page,
+      limit: LIST_PAGE_SIZE
+    }),
+  countCommentsPost: (id: string) =>
+    sendRequest<number>('/get-count-comments', 'POST', { _id: id }),
   deleteComment: (id: string) => sendRequest<string>('/delete-comment', 'DELETE', { _id: id }),
   findCommentID: (id: string) => sendRequest<Comment | null>('/get-comment', 'POST', { _id: id }),
   editComment: (id: string, content: string) =>

@@ -96,11 +96,16 @@ function pickStrings<K extends string>(
   return result;
 }
 
-/** Page through a query; without a limit every document is returned. */
-function paginate(body: Fields): { skip: number; limit: number } {
-  const limit = toPositiveInt(body.limit, 0);
-  const page = toPositiveInt(body.currentPage, 1);
-  return { limit, skip: limit ? (page - 1) * limit : 0 };
+export const DEFAULT_PAGE_SIZE = 20;
+export const MAX_PAGE_SIZE = 50;
+/** Replies sent along with one page of top-level comments. */
+export const MAX_REPLIES_PER_PAGE = 500;
+
+/** Page through a query: a missing limit means the default page, a larger one is capped. */
+function paginate(params: Fields): { skip: number; limit: number } {
+  const limit = Math.min(toPositiveInt(params.limit, DEFAULT_PAGE_SIZE), MAX_PAGE_SIZE);
+  const page = toPositiveInt(params.currentPage ?? params.page, 1);
+  return { limit, skip: (page - 1) * limit };
 }
 
 function parseIdList(raw: unknown): string[] {
@@ -366,8 +371,14 @@ export function createApp({
 
   // ---------- users ----------
   // Other people's logins are their email addresses: only the public profile is shared
-  api.get('/get-users-list', async (_req, res) => {
-    res.json(await User.find({}, USER_PREVIEW));
+  // Everyone but you, oldest account first, one page at a time (?page=&limit=)
+  api.get('/get-users-list', async (req, res) => {
+    const { skip, limit } = paginate(req.query);
+    const users = await User.find({ _id: { $ne: currentUserId(req) } }, USER_PREVIEW)
+      .sort({ _id: 1 })
+      .skip(skip)
+      .limit(limit);
+    res.json(users);
   });
 
   api.post('/get-user-id', upload.none(), async (req, res) => {
@@ -444,8 +455,15 @@ export function createApp({
     res.status(201).json(await post.populate(populateUser('user')));
   });
 
-  api.get('/get-all-posts', async (_req, res) => {
-    res.json(await Post.find({}).populate(populateUser('user', { name: 1 })));
+  // Newest first, one page at a time (?page=&limit=)
+  api.get('/get-all-posts', async (req, res) => {
+    const { skip, limit } = paginate(req.query);
+    const posts = await Post.find({})
+      .populate(populateUser('user', { name: 1 }))
+      .sort({ created: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit);
+    res.json(posts);
   });
 
   api.post('/get-post', upload.none(), async (req, res) => {
@@ -546,11 +564,28 @@ export function createApp({
     res.status(201).json(comment);
   });
 
+  // One page of top-level comments, oldest first, together with their replies
   api.post('/get-comments-post', upload.none(), async (req, res) => {
-    const comments = await Comment.find({ post: requireString(fields(req), '_id') }).populate(
-      populateUser('author')
-    );
-    res.json(comments);
+    const body = fields(req);
+    const post = requireString(body, '_id');
+    const { skip, limit } = paginate(body);
+    const topLevel = await Comment.find({ post, commentID: { $in: [null, ''] } })
+      .populate(populateUser('author'))
+      .sort({ created: 1, _id: 1 })
+      .skip(skip)
+      .limit(limit);
+    const replies = await Comment.find({
+      post,
+      commentID: { $in: topLevel.map(comment => comment._id.toString()) }
+    })
+      .populate(populateUser('author'))
+      .sort({ created: 1, _id: 1 })
+      .limit(MAX_REPLIES_PER_PAGE);
+    res.json([...topLevel, ...replies]);
+  });
+
+  api.post('/get-count-comments', upload.none(), async (req, res) => {
+    res.json(await Comment.countDocuments({ post: requireString(fields(req), '_id') }));
   });
 
   api.delete('/delete-comment', upload.none(), async (req, res) => {
