@@ -1,14 +1,10 @@
-import type { Peer } from 'peerjs';
 import { elementCreate } from '../../helper/utils/elementCreate.ts';
 import { escapeHtml } from '../../helper/utils/escapeHtml.ts';
 import { DataService } from '../dataService.ts';
 import { getChatSocket, UNAUTHORIZED, type ChatSocket } from './chatSocket.ts';
-import { VideoService, type Peers } from './videoService.ts';
 
 const NOTICE_MS = 5000;
 const RETRY_MS = 5000;
-// Gives the new peer time to register its "call" handler before we call it
-const NEW_PEER_DELAY_MS = 1000;
 
 export const SocketService = {
   connect: (socket: ChatSocket): void => {
@@ -55,25 +51,6 @@ export const SocketService = {
       });
       parent.append(message);
       parent.scrollTo(0, parent.scrollHeight);
-    });
-  },
-  connectNewStream: (
-    parent: HTMLElement,
-    peers: Peers,
-    myPeer: Peer,
-    stream: MediaStream,
-    socket: ChatSocket
-  ): void => {
-    socket.on('user-connected', userId => {
-      setTimeout(() => {
-        VideoService.connectToNewUser(parent, peers, myPeer, userId, stream);
-      }, NEW_PEER_DELAY_MS);
-    });
-  },
-  disconnectStream: (peers: Peers, socket: ChatSocket): void => {
-    socket.on('user-disconnected', userId => {
-      peers.get(userId)?.close();
-      peers.delete(userId);
     });
   }
 };
