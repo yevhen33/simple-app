@@ -51,13 +51,17 @@ describe('users API', () => {
   });
 
   it('lists only public profiles: no logins (emails), passwords or personal data', async () => {
-    const { agent } = await signUp(app, {
-      foto: await placeUpload(app, 'user-ann.png'),
-      gender: 'female',
+    await registerUser(app.request, {
+      login: 'bob@example.com',
+      name: 'Bob',
+      foto: await placeUpload(app, 'user-bob.png'),
+      gender: 'male',
       date: '1990-01-01'
     });
+    const { agent } = await signUp(app);
     const res = await agent.get('/api/get-users-list');
 
+    // Your own profile is not in the list
     expect(res.body).toHaveLength(1);
     expect(Object.keys(res.body[0]).sort()).toEqual(['_id', 'foto', 'name']);
   });

@@ -31,7 +31,7 @@ beforeEach(() => {
 
 describe('feedPosts', () => {
   it('renders user content as text, never as markup', async () => {
-    vi.spyOn(DataService, 'getCommentsPost').mockResolvedValue([]);
+    vi.spyOn(DataService, 'countCommentsPost').mockResolvedValue(0);
     const card = await feedPosts(post, DataService, PostService);
 
     expect(card.querySelectorAll('img[onerror]')).toHaveLength(0);
@@ -40,7 +40,7 @@ describe('feedPosts', () => {
   });
 
   it('shows owner actions and the liked state for the author', async () => {
-    vi.spyOn(DataService, 'getCommentsPost').mockResolvedValue([]);
+    vi.spyOn(DataService, 'countCommentsPost').mockResolvedValue(0);
     const card = await feedPosts(post, DataService, PostService);
 
     expect(card.querySelector('[data-event="post-delete"]')).not.toBeNull();
@@ -48,7 +48,7 @@ describe('feedPosts', () => {
   });
 
   it('hides owner actions from other users', async () => {
-    vi.spyOn(DataService, 'getCommentsPost').mockResolvedValue([]);
+    vi.spyOn(DataService, 'countCommentsPost').mockResolvedValue(0);
     const card = await feedPosts(
       { ...post, user: { _id: 'u2', name: 'Bob' } },
       DataService,
