@@ -6,7 +6,10 @@
     text-transform: uppercase;
   }
   &-info {
-    padding: 12px 10%;
+    padding: 12px $gutter;
+    @include from(lg) {
+      padding: 12px 10%;
+    }
     border-bottom: 1px solid $colorBorder;
     margin-bottom: 24px;
   }
@@ -38,7 +41,10 @@
       }
     }
     &_post {
-      padding-left: 62px;
+      padding-left: 0;
+      @include from(sm) {
+        padding-left: 62px;
+      }
       text-align: left;
       margin-top: 12px;
       &_title {
@@ -65,19 +71,32 @@
     background-color: #ffffff;
     & .form-comment {
       position: relative;
-      padding: 18px 24px;
+      padding: 12px $gutter;
+      @include from(md) {
+        padding: 18px 24px;
+      }
       & .form-input {
         margin: 0;
       }
       & .form-input textarea {
-        padding: 8px 200px 8px 12px;
+        padding: 8px 12px;
         border-radius: 16px;
         height: 82px;
+        // From md the button sits inside the textarea, so the text must stop short of it
+        @include from(md) {
+          padding: 8px 200px 8px 12px;
+        }
       }
       & .btn {
-        position: absolute;
-        right: 42px;
-        bottom: 32px;
+        width: 100%;
+        margin-top: 8px;
+        @include from(md) {
+          width: auto;
+          margin-top: 0;
+          position: absolute;
+          right: 42px;
+          bottom: 32px;
+        }
       }
       & .form-error {
         top: 2px;
@@ -88,7 +107,11 @@
     }
   }
   &-content {
-    padding: 12px 10% 180px 10%;
+    // Room for the fixed comment form, which is taller on phones (button below the input)
+    padding: 12px $gutter 230px;
+    @include from(lg) {
+      padding: 12px 10% 180px 10%;
+    }
   }
   &-elem {
     display: flex;

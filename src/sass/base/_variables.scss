@@ -1,3 +1,22 @@
+@use 'sass:map';
 $colorBorder: #848484fb;
 $colorBtn: #3059ff;
 $colorError: #f84a6d;
+
+// Mobile-first: base styles target phones, `from()` adds rules for wider screens
+$breakpoints: (
+  sm: 640px,
+  md: 768px,
+  lg: 1024px,
+  xl: 1280px
+);
+
+$gutter: 16px;
+// Space the fixed header takes above page content
+$headerOffset: 100px;
+
+@mixin from($name) {
+  @media (min-width: map.get($breakpoints, $name)) {
+    @content;
+  }
+}

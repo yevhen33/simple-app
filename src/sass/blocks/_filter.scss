@@ -2,7 +2,9 @@
 
 .filter {
   margin-top: -60px;
-  height: 90vh;
+  @include from(lg) {
+    height: 90vh;
+  }
   &-title {
     text-shadow: 5px 5px #2222222c;
     margin-bottom: 50px;
@@ -25,14 +27,26 @@
   }
   &-content {
     display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    padding: 0 5%;
-    height: 80%;
+    flex-direction: column;
+    gap: 32px;
+    padding: 0 $gutter;
+    @include from(lg) {
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0;
+      padding: 0 5%;
+      height: 80%;
+    }
     &_photo {
-      width: 60%;
-      height: 100%;
+      width: 100%;
+      aspect-ratio: 4 / 3;
       position: relative;
+      @include from(lg) {
+        width: 60%;
+        height: 100%;
+        aspect-ratio: auto;
+      }
     }
   }
   &-photo {
@@ -83,13 +97,16 @@
     }
   }
   &-choice {
-    width: 30%;
+    width: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
-    height: 100%;
-    overflow-y: auto;
+    @include from(lg) {
+      width: 30%;
+      height: 100%;
+      overflow-y: auto;
+    }
     &::-webkit-scrollbar {
       width: 3px;
       background-color: #bdbdbd;

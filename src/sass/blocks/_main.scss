@@ -1,6 +1,8 @@
+@use '../base/variables' as *;
+
 .main {
   text-align: center;
-  padding: 100px 0;
+  padding: $headerOffset 0;
   & .user-img {
     width: 120px;
     height: 120px;

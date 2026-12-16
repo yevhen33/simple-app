@@ -55,7 +55,10 @@
   }
   &-img {
     opacity: 0.8;
-    padding: 12px 90px;
+    padding: 12px 32px;
+    @include from(md) {
+      padding: 12px 90px;
+    }
     transition: all 0.3s;
     margin-bottom: -60px;
     &:hover {
