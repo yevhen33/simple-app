@@ -8,6 +8,7 @@ export const LIMITS = {
   titlePost: 100,
   descriptionPost: 2000,
   comment: 1000,
+  chatMessage: 1000,
   passwordMinChars: 8,
   passwordMaxBytes: 72
 } as const;
