@@ -14,7 +14,10 @@ try {
 
 const app = createApp({
   uploadsDir: config.uploadsDir,
-  clientDir: config.isProduction ? config.clientDir : undefined
+  clientDir: config.isProduction ? config.clientDir : undefined,
+  sessionSecret: config.sessionSecret,
+  secureCookie: config.secureCookie,
+  trustProxy: config.trustProxy
 });
 const httpServer = createServer(app);
 attachSocket(httpServer);

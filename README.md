@@ -27,7 +27,7 @@ You need Node.js 22.22+ and a running MongoDB.
 
 ```bash
 npm install
-cp .env.example .env   # adjust PORT / MONGODB_URI if needed
+cp .env.example .env   # adjust PORT / MONGODB_URI; SESSION_SECRET is required in production
 npm run dev            # API on :5000, Vite dev server on http://localhost:7000
 ```
 
@@ -37,6 +37,8 @@ Production:
 npm run build          # type-check and bundle the client into dist/
 npm start              # serves the API, uploads and dist/ on PORT
 ```
+
+In production the session cookie is `Secure`, so the app must be reached over HTTPS (set `TRUST_PROXY` behind a reverse proxy). To try `npm start` on plain `http://localhost`, set `SECURE_COOKIE=false`.
 
 ## Scripts
 
@@ -62,7 +64,7 @@ server/index.ts       connects to MongoDB, starts HTTP + socket.io
 server/app.ts         Express app factory with every /api route
 server/socket.ts      chat, online users and video-call signalling
 server/models/        Mongoose schemas
-server/lib/           password hashing, safe upload handling, HTTP errors
+server/lib/           sessions and auth, password hashing, safe upload handling, HTTP errors
 ```
 
 ## Security notes
@@ -70,4 +72,6 @@ server/lib/           password hashing, safe upload handling, HTTP errors
 - Passwords are hashed with bcrypt. The API never returns them, and they are never kept in `localStorage`.
 - Uploaded files get generated names. Delete and filter requests can only touch files inside `uploads/`.
 - User content is HTML-escaped before rendering, so posts, comments, names and chat messages cannot inject markup.
-- The API still has no sessions or authorization, so any client can call any endpoint. Add real auth (session cookies or JWT) before you expose the app publicly.
+- Logging in starts a server-side session (stored in MongoDB) behind an `httpOnly`, `SameSite=Lax` cookie, `Secure` in production. Every `/api` route except register, login, logout and the sign-up photo upload needs that session, and the acting user (post author, comment author, likes) is taken from it, never from the request body.
+- Login, registration and anonymous uploads are rate-limited per IP. Behind a reverse proxy, set `TRUST_PROXY` so both the limits and the `Secure` cookie see the real client.
+- Ownership checks are not there yet: a signed-in user can still edit or delete other users' records (#4).

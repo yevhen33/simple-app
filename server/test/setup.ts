@@ -3,20 +3,34 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
-import supertest from 'supertest';
+import type { Express } from 'express';
+import supertest, { type Agent } from 'supertest';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 import { createApp } from '../app.ts';
 
+export interface TestApp {
+  app: Express;
+  /** Anonymous client: no session cookie. */
+  request: ReturnType<typeof supertest>;
+  uploadsDir: string;
+}
+
 /** Starts an in-memory MongoDB and a fresh app per test file; wipes data after each test. */
 export function setupTestApp() {
-  const ctx = {} as { request: ReturnType<typeof supertest>; uploadsDir: string };
+  const ctx = {} as TestApp;
   let mongo: MongoMemoryServer;
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
     await mongoose.connect(mongo.getUri());
     ctx.uploadsDir = await mkdtemp(path.join(tmpdir(), 'simple-app-uploads-'));
-    ctx.request = supertest(createApp({ uploadsDir: ctx.uploadsDir }));
+    ctx.app = createApp({
+      uploadsDir: ctx.uploadsDir,
+      sessionSecret: 'test-session-secret',
+      // Tests log in far more often than a person would
+      authRateLimit: { limit: 10_000, windowMs: 60_000 }
+    });
+    ctx.request = supertest(ctx.app);
   });
 
   afterEach(async () => {
@@ -42,3 +56,17 @@ export async function registerUser(
   const res = await req;
   return res.body as { _id: string; login: string; name: string };
 }
+
+/** Registers a user and returns a client that keeps their session cookie. */
+export async function signUp(ctx: TestApp, overrides: Record<string, string> = {}) {
+  const user = await registerUser(ctx.request, overrides);
+  const agent = supertest.agent(ctx.app);
+  const res = await agent
+    .post('/api/get-user')
+    .field('login', user.login)
+    .field('password', overrides.password ?? 'secret123');
+  if (res.status !== 200 || res.body === false) throw new Error(`Could not sign in ${user.login}`);
+  return { user, agent };
+}
+
+export type { Agent };

@@ -1,11 +1,40 @@
 import path from 'node:path';
 
 const rootDir = path.resolve(import.meta.dirname, '..');
+const isProduction = process.env.NODE_ENV === 'production';
+
+function sessionSecret(): string {
+  const secret = process.env.SESSION_SECRET;
+  if (secret) return secret;
+  if (isProduction) throw new Error('SESSION_SECRET must be set in production');
+  console.warn('SESSION_SECRET is not set: using a public development secret');
+  return 'dev-only-session-secret';
+}
+
+/** Secure cookies are only sent over HTTPS; SECURE_COOKIE=false allows `npm start` on plain http. */
+function secureCookie(): boolean {
+  const raw = process.env.SECURE_COOKIE;
+  if (raw === undefined || raw === '') return isProduction;
+  if (raw !== 'true' && raw !== 'false') throw new Error('SECURE_COOKIE must be "true" or "false"');
+  return raw === 'true';
+}
+
+/** TRUST_PROXY is the number of reverse proxies in front of the app; unset means none. */
+function trustProxy(): number | undefined {
+  const raw = process.env.TRUST_PROXY;
+  if (raw === undefined || raw === '') return undefined;
+  const hops = Number(raw);
+  if (!Number.isInteger(hops) || hops < 0) throw new Error('TRUST_PROXY must be a whole number');
+  return hops;
+}
 
 export const config = {
   port: Number(process.env.PORT ?? 5000),
   mongoUri: process.env.MONGODB_URI ?? 'mongodb://localhost:27017/myapp',
   uploadsDir: path.join(rootDir, 'uploads'),
   clientDir: path.join(rootDir, 'dist'),
-  isProduction: process.env.NODE_ENV === 'production'
+  isProduction,
+  sessionSecret: sessionSecret(),
+  secureCookie: secureCookie(),
+  trustProxy: trustProxy()
 };

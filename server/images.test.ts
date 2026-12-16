@@ -5,7 +5,7 @@ import { Jimp } from 'jimp';
 import { describe, expect, it } from 'vitest';
 import { imageFilters, isImageFilterName } from './imageFilters.ts';
 import { resolveUpload } from './lib/uploads.ts';
-import { setupTestApp } from './test/setup.ts';
+import { setupTestApp, signUp } from './test/setup.ts';
 
 const app = setupTestApp();
 
@@ -68,7 +68,9 @@ describe('image endpoints', () => {
     const original = await pngBuffer();
     await writeFile(file, original);
 
-    const res = await app.request
+    const res = await (
+      await signUp(app)
+    ).agent
       .post('/api/img-filter-add')
       .field('imgSrc', 'user-filter.png')
       .field('imgFilter', 'invert');
@@ -78,13 +80,14 @@ describe('image endpoints', () => {
   });
 
   it('refuses unknown filters and paths outside uploads', async () => {
-    const unknown = await app.request
+    const { agent } = await signUp(app);
+    const unknown = await agent
       .post('/api/img-filter-add')
       .field('imgSrc', 'user-filter.png')
       .field('imgFilter', 'constructor');
     expect(unknown.status).toBe(400);
 
-    const traversal = await app.request
+    const traversal = await agent
       .post('/api/img-filter-add')
       .field('imgSrc', '../package.json')
       .field('imgFilter', 'invert');
@@ -92,11 +95,12 @@ describe('image endpoints', () => {
   });
 
   it('deletes only files inside uploads', async () => {
+    const { agent } = await signUp(app);
     await writeFile(path.join(app.uploadsDir, 'user-del.png'), 'x');
-    const ok = await app.request.delete('/api/delete-img').field('img', 'user-del.png');
+    const ok = await agent.delete('/api/delete-img').field('img', 'user-del.png');
     expect(ok.status).toBe(200);
 
-    const traversal = await app.request.delete('/api/delete-img').field('img', '../package.json');
+    const traversal = await agent.delete('/api/delete-img').field('img', '../package.json');
     expect(traversal.status).toBe(404);
   });
 });

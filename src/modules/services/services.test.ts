@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Post } from '../../types.ts';
-import { DataService } from './dataService.ts';
+import { ApiError, DataService } from './dataService.ts';
 import { PostService } from './post-service/postService.ts';
+import { LOGOUT_FAILED_MESSAGE, logout } from './form-service/auth/exitBtn.ts';
 import { userDelete } from './user-service/userDelete.ts';
 
 const post: Post = {
@@ -88,8 +89,10 @@ describe('userDelete', () => {
 
   it('signs out after deleting yourself', async () => {
     vi.spyOn(DataService, 'deleteUser').mockResolvedValue('Delete');
+    const signOut = vi.spyOn(DataService, 'signOut').mockResolvedValue('Signed out');
     await userDelete(button('u1'), '#login');
 
+    expect(signOut).toHaveBeenCalledOnce();
     expect(DataService.getCurrent()).toBeNull();
     expect(window.location.hash).toBe('#login');
   });
@@ -101,5 +104,32 @@ describe('userDelete', () => {
     expect(DataService.getCurrent()?._id).toBe('u1');
     expect(document.querySelector('.user')).toBeNull();
     expect(window.location.hash).toBe('#all');
+  });
+});
+
+describe('logout', () => {
+  it('stays signed in and tells the user when the server call fails', async () => {
+    vi.spyOn(DataService, 'signOut').mockRejectedValue(new Error('offline'));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
+    window.location.hash = '#feed';
+
+    await logout();
+
+    expect(consoleError).toHaveBeenCalled();
+    expect(alert).toHaveBeenCalledWith(LOGOUT_FAILED_MESSAGE);
+    expect(DataService.getCurrent()?._id).toBe('u1');
+    expect(window.location.hash).toBe('#feed');
+  });
+
+  it('treats an already expired session as signed out', async () => {
+    vi.spyOn(DataService, 'signOut').mockRejectedValue(new ApiError(401, 'Not signed in'));
+    const consoleError = vi.spyOn(console, 'error');
+
+    await logout();
+
+    expect(consoleError).not.toHaveBeenCalled();
+    expect(DataService.getCurrent()).toBeNull();
+    expect(window.location.hash).toBe('#login');
   });
 });

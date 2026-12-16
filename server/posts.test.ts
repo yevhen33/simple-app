@@ -4,15 +4,15 @@ import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Comment } from './models/Comment.ts';
 import { Post } from './models/Post.ts';
-import { registerUser, setupTestApp } from './test/setup.ts';
+import { setupTestApp, signUp, type Agent } from './test/setup.ts';
 
 const app = setupTestApp();
 let userId: string;
+let ann: Agent;
 
 async function createPost(title: string, created?: Date) {
-  const res = await app.request
+  const res = await ann
     .post('/api/new-post')
-    .field('user', userId)
     .field('titlePost', title)
     .field('descriptionPost', `About ${title}`)
     .field('imageSrc', `${title}.png`);
@@ -21,7 +21,9 @@ async function createPost(title: string, created?: Date) {
 }
 
 beforeEach(async () => {
-  userId = (await registerUser(app.request))._id;
+  const signedIn = await signUp(app);
+  ann = signedIn.agent;
+  userId = signedIn.user._id;
 });
 
 describe('posts API', () => {
@@ -35,38 +37,38 @@ describe('posts API', () => {
     await createPost('mid', new Date('2021-01-01'));
     await createPost('new', new Date('2022-01-01'));
 
-    const newest = await app.request
+    const newest = await ann
       .post('/api/get-date-posts')
       .field('currentPage', '1')
       .field('limit', '2')
       .field('filter', '-1');
     expect(newest.body.map((p: { titlePost: string }) => p.titlePost)).toEqual(['new', 'mid']);
 
-    const oldestSecondPage = await app.request
+    const oldestSecondPage = await ann
       .post('/api/get-date-posts')
       .field('currentPage', '2')
       .field('limit', '2')
       .field('filter', '1');
     expect(oldestSecondPage.body.map((p: { titlePost: string }) => p.titlePost)).toEqual(['new']);
 
-    expect((await app.request.get('/api/get-count-posts')).body).toBe(3);
+    expect((await ann.get('/api/get-count-posts')).body).toBe(3);
   });
 
   it('counts and lists only my posts', async () => {
     await createPost('mine');
-    const other = await registerUser(app.request, { login: 'bob@example.com', name: 'Bob' });
-    await app.request.post('/api/new-post').field('user', other._id).field('imageSrc', 'bob.png');
+    const bob = await signUp(app, { login: 'bob@example.com', name: 'Bob' });
+    await bob.agent.post('/api/new-post').field('imageSrc', 'bob.png');
 
-    const count = await app.request.post('/api/get-count-my-posts').field('_id', userId);
+    const count = await ann.post('/api/get-count-my-posts').field('_id', userId);
     expect(count.body).toBe(1);
 
-    const mine = await app.request.post('/api/get-posts-id').field('_id', userId);
+    const mine = await ann.post('/api/get-posts-id').field('_id', userId);
     expect(mine.body).toHaveLength(1);
   });
 
   it('edits only title, description and image', async () => {
     const post = await createPost('draft');
-    const res = await app.request
+    const res = await ann
       .post('/api/edit-post')
       .field('_id', post._id)
       .field('titlePost', 'final')
@@ -77,19 +79,16 @@ describe('posts API', () => {
 
   it('stores likes without duplicates and rejects malformed lists', async () => {
     const post = await createPost('liked');
-    const res = await app.request
+    const res = await ann
       .post('/api/update-likes')
       .field('_id', post._id)
       .field('likes', JSON.stringify([userId, userId]));
     expect(res.body.likes).toEqual([userId]);
 
-    const likes = await app.request.post('/api/get-post-likes').field('_id', post._id);
+    const likes = await ann.post('/api/get-post-likes').field('_id', post._id);
     expect(likes.body.likes[0]).toMatchObject({ name: 'Ann' });
 
-    const bad = await app.request
-      .post('/api/update-likes')
-      .field('_id', post._id)
-      .field('likes', 'a,b');
+    const bad = await ann.post('/api/update-likes').field('_id', post._id).field('likes', 'a,b');
     expect(bad.status).toBe(400);
   });
 
@@ -99,7 +98,7 @@ describe('posts API', () => {
     await writeFile(image, 'x');
     await Comment.create({ content: 'bye!', author: userId, post: post._id });
 
-    await app.request.delete('/api/delete-post').field('_id', post._id);
+    await ann.delete('/api/delete-post').field('_id', post._id);
 
     expect(await Post.countDocuments()).toBe(0);
     expect(await Comment.countDocuments()).toBe(0);
@@ -107,16 +106,13 @@ describe('posts API', () => {
   });
 
   it('deleting a user removes their posts, comments and likes elsewhere', async () => {
-    const other = await registerUser(app.request, { login: 'bob@example.com', name: 'Bob' });
-    const bobPost = await app.request
-      .post('/api/new-post')
-      .field('user', other._id)
-      .field('imageSrc', 'bob.png');
+    const bob = await signUp(app, { login: 'bob@example.com', name: 'Bob' });
+    const bobPost = await bob.agent.post('/api/new-post').field('imageSrc', 'bob.png');
     await createPost('ann-post');
     await Post.findByIdAndUpdate(bobPost.body._id, { likes: [userId] });
     await Comment.create({ content: 'nice one', author: userId, post: bobPost.body._id });
 
-    const res = await app.request.delete('/api/delete-user').field('_id', userId);
+    const res = await ann.delete('/api/delete-user').field('_id', userId);
     expect(res.status).toBe(200);
 
     expect(await Post.countDocuments()).toBe(1);

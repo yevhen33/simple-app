@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Comment } from './models/Comment.ts';
 import { Post } from './models/Post.ts';
 import { User } from './models/User.ts';
-import { setupTestApp } from './test/setup.ts';
+import { setupTestApp, signUp } from './test/setup.ts';
 
 const app = setupTestApp();
 
@@ -67,24 +67,21 @@ describe('content left behind by deleted users', () => {
     const ghost = new Types.ObjectId();
     const post = await Post.create({ user: ghost, imageSrc: 'x.png', titlePost: 'orphan' });
     await Comment.create({ content: 'still here', author: ghost, post: post._id });
+    const { agent } = await signUp(app);
 
-    const feed = await app.request.get('/api/get-all-posts');
+    const feed = await agent.get('/api/get-all-posts');
     expect(feed.body[0].user).toMatchObject({ _id: 'remote', name: 'Remote User' });
 
-    const paged = await app.request
+    const paged = await agent
       .post('/api/get-date-posts')
       .field('currentPage', '1')
       .field('limit', '5');
     expect(paged.body[0].user.name).toBe('Remote User');
 
-    const title = await app.request
-      .post('/api/get-comment-title')
-      .field('_id', post._id.toString());
+    const title = await agent.post('/api/get-comment-title').field('_id', post._id.toString());
     expect(title.body.user.name).toBe('Remote User');
 
-    const comments = await app.request
-      .post('/api/get-comments-post')
-      .field('_id', post._id.toString());
+    const comments = await agent.post('/api/get-comments-post').field('_id', post._id.toString());
     expect(comments.body[0].author).toMatchObject({ name: 'Remote User' });
   });
 });
