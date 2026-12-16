@@ -6,7 +6,6 @@ import { formRecordId, formText } from '../formFields.ts';
 export async function commentPost(form: HTMLFormElement): Promise<void> {
   const newComment = await DataService.addNewComment({
     content: formText(form, 'content'),
-    author: DataService.requireCurrent()._id,
     post: formRecordId(form)
   });
 

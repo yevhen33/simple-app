@@ -12,7 +12,10 @@ function mockFetch(status: number, body: unknown) {
   return fetchMock;
 }
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  DataService.clearSession();
+  localStorage.clear();
+});
 afterEach(() => vi.unstubAllGlobals());
 
 describe('sendRequest', () => {
@@ -28,11 +31,12 @@ describe('sendRequest', () => {
     expect(body.has('limit')).toBe(false);
   });
 
-  it('sends likes as a JSON array', async () => {
+  it('sends only whether the user likes the post, never who they are', async () => {
     const fetchMock = mockFetch(200, {});
-    await DataService.updateLikes('p1', ['a', 'b']);
+    await DataService.updateLikes('p1', true);
     const body = fetchMock.mock.calls[0]?.[1]?.body as FormData;
-    expect(body.get('likes')).toBe('["a","b"]');
+    expect([...body.keys()]).toEqual(['_id', 'liked']);
+    expect(body.get('liked')).toBe('true');
   });
 
   it('throws ApiError with the server message on failure', async () => {
@@ -79,13 +83,68 @@ describe('local state', () => {
   });
 
   it('ignores corrupted or unexpected values', () => {
-    localStorage.setItem('currentUser', '{oops');
     localStorage.setItem('filterPosts', '"constructor"');
     localStorage.setItem('currentPagePosts', '-2');
 
-    expect(DataService.getCurrent()).toBeNull();
     expect(DataService.getFilterPosts()).toBeNull();
     expect(DataService.getCurrentPagePosts()).toBeNull();
-    expect(localStorage.getItem('currentUser')).toBeNull();
+  });
+
+  it('never keeps the signed-in user in localStorage, and removes the old copy on sign-out', () => {
+    localStorage.setItem('currentUser', JSON.stringify({ _id: 'old', name: 'Old' }));
+    DataService.clearSession();
+    DataService.installCurrentUser({ _id: '1', login: 'a@b.c', name: 'Ann', foto: '' });
+
+    expect(DataService.getCurrent()?.name).toBe('Ann');
+    // Only the cross-tab signal is left, and it says nothing about the user
+    expect(Object.keys(localStorage)).toEqual(['sessionChanged']);
+    expect(localStorage.getItem('sessionChanged')).toMatch(/^\d+$/);
+  });
+
+  it('tells other tabs about a sign-in or sign-out, but not about its own reload', async () => {
+    const before = localStorage.getItem('sessionChanged');
+    mockFetch(200, { _id: 'u1', login: 'a@b.c', name: 'Ann', foto: '' });
+    await DataService.loadCurrentUser();
+    expect(localStorage.getItem('sessionChanged')).toBe(before);
+
+    const callback = vi.fn();
+    DataService.onSessionChangedElsewhere(callback);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'paginationLimit' }));
+    expect(callback).not.toHaveBeenCalled();
+    window.dispatchEvent(new StorageEvent('storage', { key: 'sessionChanged' }));
+    expect(callback).toHaveBeenCalledOnce();
+  });
+});
+
+describe('loadCurrentUser', () => {
+  it('takes the signed-in user from /api/me', async () => {
+    const fetchMock = mockFetch(200, {
+      _id: 'u1',
+      login: 'a@b.c',
+      name: 'Ann',
+      foto: 'user-1.png',
+      gender: '',
+      date: '',
+      created: ''
+    });
+
+    const user = await DataService.loadCurrentUser();
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/me');
+    expect(user).toEqual({ _id: 'u1', login: 'a@b.c', name: 'Ann', foto: 'user-1.png' });
+    expect(DataService.getCurrent()).toEqual(user);
+  });
+
+  it('being signed out on a public page does not redirect', async () => {
+    mockFetch(401, { error: 'Not signed in' });
+    window.location.hash = '#register';
+
+    expect(await DataService.loadCurrentUser()).toBeNull();
+    expect(window.location.hash).toBe('#register');
+  });
+
+  it('reports server errors instead of guessing', async () => {
+    mockFetch(500, { error: 'boom' });
+    await expect(DataService.loadCurrentUser()).rejects.toMatchObject({ status: 500 });
   });
 });

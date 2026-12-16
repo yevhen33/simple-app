@@ -19,6 +19,8 @@ const post: Post = {
 };
 
 beforeEach(() => {
+  // The signed-in user lives in module memory, so clearing localStorage is not enough
+  DataService.clearSession();
   localStorage.clear();
   window.location.hash = '';
   DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', foto: '' });
@@ -33,26 +35,28 @@ describe('PostService.postLike', () => {
     return { like, counter };
   }
 
-  it('adds the current user once', async () => {
-    vi.spyOn(DataService, 'findPostID').mockResolvedValue({ ...post, likes: ['u2', 'u1'] });
-    const updateLikes = vi.spyOn(DataService, 'updateLikes').mockResolvedValue(post);
+  it('likes the post and shows the count the server returns', async () => {
+    const updateLikes = vi
+      .spyOn(DataService, 'updateLikes')
+      .mockResolvedValue({ ...post, likes: ['u2', 'u1'] });
     const { like, counter } = likeButton(false);
 
     await PostService.postLike(like, counter);
 
-    expect(updateLikes).toHaveBeenCalledWith('p1', ['u2', 'u1']);
+    expect(updateLikes).toHaveBeenCalledWith('p1', true);
     expect(like.classList.contains('like')).toBe(true);
     expect(counter.textContent).toBe('2');
   });
 
   it('removes the like', async () => {
-    vi.spyOn(DataService, 'findPostID').mockResolvedValue({ ...post, likes: ['u2', 'u1'] });
-    const updateLikes = vi.spyOn(DataService, 'updateLikes').mockResolvedValue(post);
+    const updateLikes = vi
+      .spyOn(DataService, 'updateLikes')
+      .mockResolvedValue({ ...post, likes: ['u2'] });
     const { like, counter } = likeButton(true);
 
     await PostService.postLike(like, counter);
 
-    expect(updateLikes).toHaveBeenCalledWith('p1', ['u2']);
+    expect(updateLikes).toHaveBeenCalledWith('p1', false);
     expect(like.classList.contains('like')).toBe(false);
     expect(counter.textContent).toBe('1');
   });

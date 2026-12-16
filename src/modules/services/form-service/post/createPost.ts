@@ -6,7 +6,6 @@ export async function createPost(form: HTMLFormElement): Promise<void> {
   if (!file) throw new Error('A post needs an image');
 
   await DataService.addNewPost({
-    user: DataService.requireCurrent()._id,
     titlePost: formText(form, 'titlePost'),
     descriptionPost: formText(form, 'descriptionPost'),
     imageSrc: await DataService.uploadUserImg(file)

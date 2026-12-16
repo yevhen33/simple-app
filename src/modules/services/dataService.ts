@@ -41,7 +41,6 @@ export interface UserChanges {
 }
 
 export interface NewPost {
-  user: string;
   imageSrc: string;
   titlePost?: string;
   descriptionPost?: string;
@@ -56,13 +55,11 @@ export interface PostChanges {
 
 export interface NewComment {
   content: string;
-  author: string;
   post: string;
   commentID?: string;
 }
 
 const STORAGE_KEYS = {
-  currentUser: 'currentUser',
   currentPage: 'currentPagePosts',
   filter: 'filterPosts',
   limit: 'paginationLimit'
@@ -86,14 +83,23 @@ function writeJson(key: string, value: unknown): void {
   localStorage.setItem(key, JSON.stringify(value));
 }
 
-function isCurrentUser(value: unknown): value is CurrentUser {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as CurrentUser)._id === 'string' &&
-    typeof (value as CurrentUser).name === 'string'
-  );
+/** Where versions before 2.1 kept the signed-in user; removed on sign-out. */
+const LEGACY_CURRENT_USER_KEY = 'currentUser';
+/**
+ * Tabs share the session cookie but not memory. A change of user in one tab bumps
+ * this key (a timestamp, nothing about the user) so the others ask the server again.
+ */
+const SESSION_CHANGED_KEY = 'sessionChanged';
+
+function announceSessionChange(): void {
+  localStorage.setItem(SESSION_CHANGED_KEY, String(Date.now()));
 }
+
+/**
+ * Who is signed in, as last confirmed by the server. Kept in memory only:
+ * the session cookie is the source of truth, and it outlives this copy.
+ */
+let currentUser: CurrentUser | null = null;
 
 export function toCurrentUser(user: User): CurrentUser {
   return { _id: user._id, login: user.login, name: user.name, foto: user.foto ?? '' };
@@ -131,10 +137,26 @@ export const DataService = {
   sendRequest,
 
   // ---------- local state ----------
-  installCurrentUser: (user: CurrentUser): void => writeJson(STORAGE_KEYS.currentUser, user),
-  getCurrent: (): CurrentUser | null => {
-    const user = readJson(STORAGE_KEYS.currentUser);
-    return isCurrentUser(user) ? user : null;
+  /** After a login or profile change in this tab. */
+  installCurrentUser: (user: CurrentUser): void => {
+    currentUser = user;
+    announceSessionChange();
+  },
+  getCurrent: (): CurrentUser | null => currentUser,
+  /**
+   * Asks the server who owns the session cookie. Call before the first render.
+   * Not via sendRequest: being signed out here is normal and must not redirect
+   * away from public pages such as registration.
+   */
+  loadCurrentUser: async (): Promise<CurrentUser | null> => {
+    const response = await fetch('/api/me');
+    if (response.status === 401) {
+      currentUser = null;
+      return null;
+    }
+    if (!response.ok) throw new ApiError(response.status, response.statusText);
+    currentUser = toCurrentUser((await response.json()) as User);
+    return currentUser;
   },
   /** The signed-in user; pages behind the login check can rely on it. */
   requireCurrent: (): CurrentUser => {
@@ -143,7 +165,16 @@ export const DataService = {
     return user;
   },
   clearSession: (): void => {
+    currentUser = null;
     for (const key of Object.values(STORAGE_KEYS)) localStorage.removeItem(key);
+    localStorage.removeItem(LEGACY_CURRENT_USER_KEY);
+    announceSessionChange();
+  },
+  /** Calls back when another tab signs in, signs out or changes the profile. */
+  onSessionChangedElsewhere: (callback: () => void): void => {
+    window.addEventListener('storage', event => {
+      if (event.key === SESSION_CHANGED_KEY) callback();
+    });
   },
   installCurrentPagePosts: (page: number): void => writeJson(STORAGE_KEYS.currentPage, page),
   getCurrentPagePosts: (): number | null => {
@@ -191,8 +222,9 @@ export const DataService = {
   filterDatePosts: (page: number, limit: number, filter: 1 | -1) =>
     sendRequest<FeedPost[]>('/get-date-posts', 'POST', { currentPage: page, limit, filter }),
   editPostData: (post: PostChanges) => sendRequest<Post>('/edit-post', 'POST', { ...post }),
-  updateLikes: (id: string, likes: string[]) =>
-    sendRequest<Post>('/update-likes', 'POST', { _id: id, likes: JSON.stringify(likes) }),
+  /** `liked` is whether the signed-in user likes the post after this click. */
+  updateLikes: (id: string, liked: boolean) =>
+    sendRequest<Post>('/update-likes', 'POST', { _id: id, liked }),
   likesPostID: (id: string) => sendRequest<PostWithLikes>('/get-post-likes', 'POST', { _id: id }),
 
   // ---------- comments ----------
@@ -207,8 +239,8 @@ export const DataService = {
   editComment: (id: string, content: string) =>
     sendRequest<Comment>('/edit-comment', 'POST', { _id: id, content }),
   /** `liked` is whether the user liked the comment before this click. */
-  updateCommentLikes: (id: string, user: string, liked: boolean) =>
-    sendRequest<string[]>('/update-comment-likes', 'POST', { _id: id, user, flag: liked }),
+  updateCommentLikes: (id: string, liked: boolean) =>
+    sendRequest<string[]>('/update-comment-likes', 'POST', { _id: id, flag: liked }),
   likesCommentID: (id: string) =>
     sendRequest<CommentWithLikes>('/get-comment-likes', 'POST', { _id: id })
 };

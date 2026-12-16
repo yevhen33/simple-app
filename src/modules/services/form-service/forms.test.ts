@@ -31,6 +31,8 @@ function formWith(fields: Record<string, string>, recordId = ''): HTMLFormElemen
 }
 
 beforeEach(() => {
+  // The signed-in user lives in module memory, so clearing localStorage is not enough
+  DataService.clearSession();
   localStorage.clear();
   window.location.hash = '';
   DataService.installCurrentUser({ _id: 'u1', login: 'ann@example.com', name: 'Ann', foto: '' });

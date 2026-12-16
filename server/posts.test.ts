@@ -77,7 +77,20 @@ describe('posts API', () => {
     expect(res.body).toMatchObject({ titlePost: 'final', user: userId });
   });
 
-  it('stores likes without duplicates and rejects malformed lists', async () => {
+  it('likes and unlikes with the "liked" flag, idempotently', async () => {
+    const post = await createPost('flag');
+    const like = (liked: string) =>
+      ann.post('/api/update-likes').field('_id', post._id).field('liked', liked);
+
+    await like('true');
+    expect((await like('true')).body.likes).toEqual([userId]);
+    expect((await like('false')).body.likes).toEqual([]);
+
+    const missing = await ann.post('/api/update-likes').field('_id', post._id);
+    expect(missing.status).toBe(400);
+  });
+
+  it('still accepts the likes list from clients loaded before 2.1', async () => {
     const post = await createPost('liked');
     const res = await ann
       .post('/api/update-likes')

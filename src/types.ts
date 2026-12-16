@@ -11,7 +11,7 @@ export interface User extends UserPreview {
   created: string;
 }
 
-/** What the app keeps in localStorage about the signed-in user (never the password). */
+/** What the client keeps in memory about the signed-in user, loaded from /api/me. */
 export type CurrentUser = Pick<User, '_id' | 'login' | 'name' | 'foto'>;
 
 export interface Post {

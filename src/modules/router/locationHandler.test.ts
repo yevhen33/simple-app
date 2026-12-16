@@ -4,6 +4,8 @@ import { locationHandler } from './router.ts';
 import { routes } from './routs.ts';
 
 beforeEach(() => {
+  // The signed-in user lives in module memory, so clearing localStorage is not enough
+  DataService.clearSession();
   localStorage.clear();
   document.head.innerHTML = '<meta name="description" content="">';
   document.body.innerHTML = '<header></header><main id="root"></main>';
@@ -16,6 +18,12 @@ async function go(hash: string) {
 
 describe('locationHandler', () => {
   it('sends signed-out visitors to the login page', async () => {
+    await go('#feed');
+    expect(window.location.hash).toBe('#login');
+  });
+
+  it('a user left in localStorage by an older version does not open private pages', async () => {
+    localStorage.setItem('currentUser', JSON.stringify({ _id: 'u1', name: 'Ann' }));
     await go('#feed');
     expect(window.location.hash).toBe('#login');
   });

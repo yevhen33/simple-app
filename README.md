@@ -69,7 +69,7 @@ server/lib/           sessions and auth, password hashing, safe upload handling,
 
 ## Security notes
 
-- Passwords are hashed with bcrypt. The API never returns them, and they are never kept in `localStorage`.
+- Passwords are hashed with bcrypt and the API never returns them. The client keeps no user data in `localStorage`: it asks `/api/me` who is signed in on start-up and never sends its own id to say who is acting.
 - Uploaded files get generated names. Delete and filter requests can only touch files inside `uploads/`.
 - User content is HTML-escaped before rendering, so posts, comments, names and chat messages cannot inject markup.
 - Logging in starts a server-side session (stored in MongoDB) behind an `httpOnly`, `SameSite=Lax` cookie, `Secure` in production. Every `/api` route except register, login, logout and the sign-up photo upload needs that session, and the acting user (post author, comment author, likes) is taken from it, never from the request body.

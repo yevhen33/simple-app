@@ -110,6 +110,18 @@ function parseIdList(raw: unknown): string[] {
   return [...new Set(parsed)];
 }
 
+/**
+ * Whether the acting user should like the post after this request: "liked" from
+ * current clients, or, from clients loaded before 2.1, whether the whole list they
+ * send contains the user.
+ */
+function wantsLike(body: Fields, user: string): boolean {
+  if (body.liked === 'true') return true;
+  if (body.liked === 'false') return false;
+  if (body.likes !== undefined) return parseIdList(body.likes).includes(user);
+  throw new HttpError(400, '"liked" must be "true" or "false"');
+}
+
 function isDuplicateKeyError(err: unknown): boolean {
   return typeof err === 'object' && err !== null && 'code' in err && err.code === 11000;
 }
@@ -413,8 +425,7 @@ export function createApp({
   api.post('/update-likes', upload.none(), async (req, res) => {
     const body = fields(req);
     const user = currentUserId(req);
-    // The client sends the list it wants; only the acting user's own like is applied from it
-    const update = parseIdList(body.likes).includes(user)
+    const update = wantsLike(body, user)
       ? { $addToSet: { likes: user } }
       : { $pull: { likes: user } };
     const post = await Post.findByIdAndUpdate(requireString(body, '_id'), update, {
