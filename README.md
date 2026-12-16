@@ -65,6 +65,7 @@ docker run -d --name simple-app -p 5000:5000 \
 - `uploads/` holds user images: keep it on a volume.
 - `GET /health` answers 200 while the process is up and MongoDB is connected, 503 otherwise; the image's `HEALTHCHECK` uses it.
 - On `SIGTERM` (e.g. `docker stop`) the server stops accepting connections, lets requests in flight finish (up to 10 s), closes the chat sockets and MongoDB, then exits.
+- Video calls use the app's own PeerJS signalling server at `/peerjs` (signed-in users only). For calls across networks, run a TURN server such as coturn and set `TURN_URLS` plus `TURN_SECRET` (coturn `use-auth-secret` / `static-auth-secret`), or fixed `TURN_USERNAME` / `TURN_CREDENTIAL`. Without TURN, calls behind symmetric NAT (many mobile and corporate networks) fail.
 - Logs are JSON lines on stdout (pino), one per request with its `X-Request-Id` (taken from the proxy when it sends one). `LOG_LEVEL` sets the level (`info` by default).
 
 ## Scripts

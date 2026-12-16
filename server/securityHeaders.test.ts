@@ -37,7 +37,7 @@ describe('security headers', () => {
     expect(policy.get('default-src')).toBe("'self'");
     expect(policy.get('object-src')).toBe("'none'");
     expect(policy.get('frame-ancestors')).toBe("'none'");
-    expect(policy.get('connect-src')).toContain('wss://0.peerjs.com');
+    expect(policy.get('connect-src')).toBe("'self'");
     expect(policy.get('media-src')).toContain('mediastream:');
     expect(policy.get('style-src')).not.toContain('unsafe-inline');
   });

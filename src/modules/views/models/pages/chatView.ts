@@ -1,10 +1,12 @@
 import { Peer } from 'peerjs';
 import {
   closeChatSocket,
+  getChatSocket,
   openChatSocket,
   type ChatSocket
 } from '../../../services/chat-service/chatSocket.ts';
 import { SocketService } from '../../../services/chat-service/socketService.ts';
+import { peerOptions, videoProblemMessage } from '../../../services/chat-service/peerOptions.ts';
 import { startVideoCall } from '../../../services/chat-service/videoCall.ts';
 import { VideoService } from '../../../services/chat-service/videoService.ts';
 import { DataService } from '../../../services/dataService.ts';
@@ -20,9 +22,26 @@ class ChatView implements View {
   private peer: Peer | null = null;
   private stream: MediaStream | null = null;
 
-  private videoChat(parent: HTMLElement, socket: ChatSocket): void {
-    const myPeer = new Peer();
+  private showVideoProblem(parent: HTMLElement, text: string): void {
+    // One notice at a time: several errors usually share one cause
+    parent.querySelector('.video-id')?.remove();
+    parent.append(elementCreate({ elem: 'div', class: 'video-id', text }));
+  }
+
+  private async videoChat(parent: HTMLElement, socket: ChatSocket): Promise<void> {
+    const iceServers = await DataService.getIceServers().catch((err: unknown) => {
+      // Calls on the same network still work with no STUN/TURN at all
+      console.warn('Could not load STUN/TURN servers', err);
+      return [];
+    });
+    // The user may have left the chat while the servers were loading
+    if (getChatSocket() !== socket) return;
+    const myPeer = new Peer(peerOptions(window.location, iceServers));
     this.peer = myPeer;
+    myPeer.on('error', err => {
+      const text = videoProblemMessage(err.type);
+      if (text) this.showVideoProblem(parent, text);
+    });
 
     const localStream = navigator.mediaDevices
       .getUserMedia({ video: true, audio: true })
@@ -40,8 +59,9 @@ class ChatView implements View {
       })
       .catch((err: unknown) => {
         console.warn('Camera or microphone is unavailable', err);
-        parent.append(
-          elementCreate({ elem: 'div', class: 'video-id', text: "Sorry, video doesn't work" })
+        this.showVideoProblem(
+          parent,
+          'Camera or microphone is unavailable: you can still see and hear the others.'
         );
         return null;
       });
@@ -63,7 +83,10 @@ class ChatView implements View {
     SocketService.connect(socket);
 
     const wrapperVideo = elementCreate({ elem: 'div', class: 'video' });
-    this.videoChat(wrapperVideo, socket);
+    this.videoChat(wrapperVideo, socket).catch((err: unknown) => {
+      console.error('Starting the video call failed', err);
+      this.showVideoProblem(wrapperVideo, 'Video calls are unavailable right now.');
+    });
 
     const connected = elementCreate({ elem: 'div', class: 'chat-connect' });
     SocketService.connectUsers(connected, socket);

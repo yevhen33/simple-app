@@ -7,6 +7,7 @@ import express, {
   type Response
 } from 'express';
 import { randomUUID } from 'node:crypto';
+import type { Server as HttpServer } from 'node:http';
 import mongoose from 'mongoose';
 import multer from 'multer';
 import { pinoHttp } from 'pino-http';
@@ -25,7 +26,9 @@ import {
 } from './lib/auth.ts';
 import { HttpError } from './lib/httpError.ts';
 import { assertImageWithinLimits } from './lib/imageLimits.ts';
+import { iceServersFor, type IceConfig } from './lib/iceServers.ts';
 import { logger } from './lib/logger.ts';
+import { mountPeerServer } from './lib/peerServer.ts';
 import { securityHeaders } from './lib/securityHeaders.ts';
 import {
   checkLogin,
@@ -49,6 +52,10 @@ export interface AppOptions {
   trustProxy?: boolean | number;
   /** Per-IP limit for login, registration and uploads by anonymous visitors (each counted apart). */
   authRateLimit?: RateLimitOptions;
+  /** The HTTP server the app runs on; needed to mount the video signalling server. */
+  httpServer?: HttpServer;
+  /** STUN/TURN servers handed to the video-call client. */
+  ice?: IceConfig;
   /** Send Strict-Transport-Security; only behind HTTPS in production. */
   hsts?: boolean;
   /** Per-user limit for uploads by signed-in users. */
@@ -255,6 +262,8 @@ export function createApp({
   authRateLimit = DEFAULT_AUTH_RATE_LIMIT,
   userUploadRateLimit = DEFAULT_USER_UPLOAD_RATE_LIMIT,
   hsts = false,
+  httpServer,
+  ice = { stunUrls: [], turnUrls: [] },
   onSessionEnded
 }: AppOptions): express.Express {
   const app = express();
@@ -376,6 +385,10 @@ export function createApp({
   });
 
   api.use(requireAuth);
+
+  api.get('/ice-servers', (req, res) => {
+    res.json(iceServersFor(ice, currentUserId(req)));
+  });
 
   api.get('/me', async (req, res) => {
     const user = await User.findById(currentUserId(req));
@@ -681,6 +694,8 @@ export function createApp({
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 
   app.use(express.static(uploadsDir));
+  if (httpServer) mountPeerServer(app, httpServer, sessionMiddleware);
+
   if (clientDir) {
     app.use(express.static(clientDir));
     app.get('/{*splat}', (_req, res) => res.sendFile(path.join(clientDir, 'index.html')));
