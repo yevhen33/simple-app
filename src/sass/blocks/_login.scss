@@ -6,15 +6,15 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  background: #daf3f3;
+  background: var(--color-accent-bg);
   padding: 50px $gutter;
   &.main {
     display: block;
-    background: #ffffff;
+    background: var(--color-bg);
   }
   &.chats {
     display: block;
-    background: #ffffff;
+    background: var(--color-bg);
     // Phones stack video above the chat, so the page scrolls; side by side it fits the screen
     padding: $headerOffset 0 200px;
     @include from(lg) {
@@ -32,11 +32,11 @@
       min-width: 360px;
       padding: 60px 24px 80px;
     }
-    border: 2px solid $colorBorder;
-    box-shadow: 0 1px 20px rgba(32, 43, 45, 0.5);
+    border: 2px solid var(--color-border);
+    box-shadow: 0 1px 20px var(--color-shadow);
     border-radius: 24px;
     position: relative;
-    background: #f6ffff;
+    background: var(--color-surface);
     text-align: center;
     &-title {
       font-size: 24px;
@@ -58,7 +58,7 @@
       width: 100px;
       height: 100px;
       padding: 10px;
-      border: 3px solid $colorBorder;
+      border: 3px solid var(--color-border);
       border-radius: 100%;
       overflow: hidden;
       margin: 0 auto;
@@ -82,40 +82,40 @@
       }
       & input {
         width: 100%;
-        border: 1px solid $colorBorder;
+        border: 1px solid var(--color-border);
         padding: 8px 12px;
         border-radius: 8px;
         outline: none;
         &:hover {
-          box-shadow: 0 0 4px rgba(32, 43, 45, 0.5);
+          box-shadow: 0 0 4px var(--color-shadow);
         }
         &:focus {
-          outline: 2px solid $colorBorder;
+          outline: 2px solid var(--color-border);
         }
       }
       & textarea {
         width: 100%;
-        border: 1px solid $colorBorder;
+        border: 1px solid var(--color-border);
         padding: 8px 12px;
         border-radius: 4px;
         outline: none;
         &:hover {
-          box-shadow: 0 0 4px rgba(32, 43, 45, 0.5);
+          box-shadow: 0 0 4px var(--color-shadow);
         }
         &:focus {
-          outline: 2px solid $colorBorder;
+          outline: 2px solid var(--color-border);
         }
         &.big {
           height: 160px;
         }
         &::-webkit-scrollbar {
           width: 3px;
-          background-color: #bdbdbd;
-          outline: 1px solid #fff;
+          background-color: var(--color-scrollbar-track);
+          outline: 1px solid var(--color-bg);
           outline-offset: -1px;
         }
         &::-webkit-scrollbar-thumb {
-          background-color: $colorBorder;
+          background-color: var(--color-border);
           border-radius: 1em;
         }
       }
@@ -154,7 +154,7 @@
           position: absolute;
           width: 100%;
           height: 1px;
-          background: #222222;
+          background: var(--color-text);
           bottom: 3px;
           transform: rotate(45deg);
         }
@@ -166,8 +166,8 @@
       }
       &.show-error {
         & input {
-          border: 1px solid $colorError;
-          box-shadow: 0 0 4px rgba(160, 96, 96, 0.5);
+          border: 1px solid var(--color-error);
+          box-shadow: 0 0 4px var(--color-error-glow);
         }
         & .input-error {
           opacity: 1;
@@ -201,7 +201,7 @@
       transform: translateX(-50%);
       & span {
         font-size: 16px;
-        color: $colorBtn;
+        color: var(--color-link);
         text-decoration: underline;
         cursor: pointer;
       }
@@ -209,7 +209,7 @@
     &-foto {
       align-items: center;
       &.show-error .form-foto_post {
-        border: 2px solid $colorError;
+        border: 2px solid var(--color-error);
       }
       &_title {
         font-size: 18px;
@@ -250,12 +250,12 @@
         overflow: hidden;
         background-color: transparent;
         font-size: 1.5rem;
-        border: 2px solid #222222;
+        border: 2px solid var(--color-text);
         padding: 2px;
         margin: 12px auto;
         &.is-dragover {
-          border: 2px solid $colorBorder;
-          background-color: rgba(0, 0, 0, 0.2);
+          border: 2px solid var(--color-border);
+          background-color: var(--color-control-checked);
         }
         & img {
           width: 100%;
@@ -263,8 +263,8 @@
           object-fit: cover;
         }
         &:hover {
-          background-color: #848484fb;
-          border: 2px solid $colorBorder;
+          background-color: var(--color-border);
+          border: 2px solid var(--color-border);
         }
       }
       &_post {
@@ -273,12 +273,12 @@
         overflow: hidden;
         background-color: transparent;
         font-size: 1.5rem;
-        border: 2px solid $colorBorder;
+        border: 2px solid var(--color-border);
         padding: 1px;
         margin: 12px auto;
         &.is-dragover {
-          border: 2px solid $colorBorder;
-          background-color: rgba(0, 0, 0, 0.2);
+          border: 2px solid var(--color-border);
+          background-color: var(--color-control-checked);
         }
         & img {
           width: 100%;
@@ -295,7 +295,7 @@
     transform: translateX(-50%);
     width: 80%;
     text-align: center;
-    color: $colorError;
+    color: var(--color-error);
     font-size: 12px;
     font-weight: 600;
     display: none;
@@ -307,7 +307,7 @@
     position: absolute;
     bottom: -16px;
     left: 12px;
-    color: $colorError;
+    color: var(--color-error);
     font-size: 10px;
     font-weight: 600;
     transition: all 0.6s;

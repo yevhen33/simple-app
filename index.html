@@ -5,6 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>App</title>
     <meta name="description" content="" />
+    <script>
+      // Runs before the CSS loads so the page never flashes the wrong theme (see themeService.ts)
+      (function () {
+        var theme = 'system';
+        try {
+          var stored = localStorage.getItem('theme');
+          if (stored === 'light' || stored === 'dark') theme = stored;
+        } catch (err) {
+          // Storage can be blocked (privacy settings); following the OS is the right fallback
+          theme = 'system';
+        }
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
     <link rel="icon" href="/favicon.ico" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -24,7 +38,10 @@
             <a href="#feed">Post Feed</a>
             <a href="#chat">Online Chat</a>
           </nav>
-          <button type="button" class="btn btn-exit" id="exit-btn">Exit</button>
+          <div class="header-actions">
+            <button type="button" class="btn-theme" id="theme-btn" aria-label="Theme">◐</button>
+            <button type="button" class="btn btn-exit" id="exit-btn">Exit</button>
+          </div>
         </div>
       </div>
     </header>

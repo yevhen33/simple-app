@@ -1,7 +1,4 @@
 @use 'sass:map';
-$colorBorder: #848484fb;
-$colorBtn: #3059ff;
-$colorError: #f84a6d;
 
 // Mobile-first: base styles target phones, `from()` adds rules for wider screens
 $breakpoints: (
