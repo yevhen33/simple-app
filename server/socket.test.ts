@@ -121,6 +121,36 @@ describe('socket handshake', () => {
     expect(error.message).toBe(UNAUTHORIZED);
   });
 
+  it('a password change closes the other sessions but keeps this one', async () => {
+    const ann = await signIn('ann@example.com', 'Ann');
+    const other = await request
+      .post('/api/get-user')
+      .field('login', 'ann@example.com')
+      .field('password', 'secret123');
+    const otherCookie = (other.headers['set-cookie'] as unknown as string[])
+      .find(c => c.startsWith('sid='))
+      ?.split(';')[0];
+    if (!otherCookie) throw new Error('No second session cookie');
+
+    const mine = client(ann.cookie);
+    const theirs = client(otherCookie);
+    await Promise.all([connected(mine), connected(theirs)]);
+    const closed = disconnected(theirs);
+
+    const change = await request
+      .post('/api/change-user')
+      .set('Cookie', ann.cookie)
+      .field('_id', ann.userId)
+      .field('currentPassword', 'secret123')
+      .field('password', 'brand-new-pass');
+    expect(change.status).toBe(200);
+
+    expect(await closed).toBe('io server disconnect');
+    expect(mine.connected).toBe(true);
+    expect((await rejected(client(otherCookie))).message).toBe(UNAUTHORIZED);
+    await connected(client(ann.cookie));
+  });
+
   it('refuses a session that was logged out', async () => {
     const ann = await signIn('ann@example.com', 'Ann');
     await request.post('/api/logout').set('Cookie', ann.cookie);
@@ -161,9 +191,7 @@ it('a database failure during the handshake is logged, not sent to the client', 
   const ann = await signIn('ann@example.com', 'Ann');
   const failing = Promise.reject(new Error('secret mongo details'));
   failing.catch(() => undefined);
-  vi.spyOn(User, 'findById').mockReturnValue(
-    failing as unknown as ReturnType<typeof User.findById>
-  );
+  vi.spyOn(User, 'findOne').mockReturnValue(failing as unknown as ReturnType<typeof User.findOne>);
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
   const error = await rejected(client(ann.cookie));

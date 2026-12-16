@@ -1,3 +1,4 @@
+import supertest from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { User } from './models/User.ts';
 import { placeUpload, registerUser, setupTestApp, signUp } from './test/setup.ts';
@@ -80,6 +81,7 @@ describe('users API', () => {
       .field('_id', user._id)
       .field('name', 'Annie')
       .field('login', 'hijack@example.com')
+      .field('currentPassword', 'secret123')
       .field('password', 'brand-new-pass');
 
     expect(res.body).toMatchObject({ name: 'Annie', login: 'ann@example.com' });
@@ -89,6 +91,61 @@ describe('users API', () => {
       .field('login', 'ann@example.com')
       .field('password', 'brand-new-pass');
     expect(login.body).toMatchObject({ name: 'Annie' });
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['wrong', 'not-my-password']
+  ])('refuses a password change with a %s current password', async (_case, current) => {
+    const { user, agent } = await signUp(app);
+    const req = agent
+      .post('/api/change-user')
+      .field('_id', user._id)
+      .field('name', 'Annie')
+      .field('password', 'brand-new-pass');
+    if (current) req.field('currentPassword', current);
+    const res = await req;
+
+    expect(res.status).toBe(403);
+    // Nothing changed: neither the password nor the other fields
+    const login = await app.request
+      .post('/api/get-user')
+      .field('login', 'ann@example.com')
+      .field('password', 'secret123');
+    expect(login.body).toMatchObject({ name: 'Ann' });
+  });
+
+  it('signs out the other sessions after a password change and keeps this one', async () => {
+    const { user, agent } = await signUp(app);
+    const other = supertest.agent(app.app);
+    await other
+      .post('/api/get-user')
+      .field('login', 'ann@example.com')
+      .field('password', 'secret123');
+    expect((await other.get('/api/me')).status).toBe(200);
+
+    const res = await agent
+      .post('/api/change-user')
+      .field('_id', user._id)
+      .field('currentPassword', 'secret123')
+      .field('password', 'brand-new-pass');
+
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty('sessionVersion');
+    expect((await agent.get('/api/me')).status).toBe(200);
+    expect((await other.get('/api/me')).status).toBe(401);
+  });
+
+  it('keeps sessions of accounts created before session versions existed', async () => {
+    const { user, agent } = await signUp(app);
+    await User.updateOne({ _id: user._id }, { $unset: { sessionVersion: 1 } });
+    expect((await agent.get('/api/me')).status).toBe(200);
+  });
+
+  it('does not ask for the current password when only the profile changes', async () => {
+    const { user, agent } = await signUp(app);
+    const res = await agent.post('/api/change-user').field('_id', user._id).field('name', 'Annie');
+    expect(res.status).toBe(200);
   });
 
   it('keeps the password when the change form leaves it empty', async () => {
