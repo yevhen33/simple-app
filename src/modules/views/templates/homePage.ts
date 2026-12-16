@@ -9,7 +9,7 @@ export function homePage(user: CurrentUser): HTMLElement {
     class: 'us',
     content: `
       <h1>Hi ${escapeHtml(user.name)}!</h1> <br>
-      <div class="user-img"><img src="${escapeHtml(user.foto || NO_PHOTO)}" alt="foto user"></div> <br><br>
+      <div class="user-img"><img src="${escapeHtml(user.photo || NO_PHOTO)}" alt="photo user"></div> <br><br>
       <h3>You got to your page in the app.</h3>`
   });
 }

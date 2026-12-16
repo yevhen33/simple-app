@@ -6,8 +6,8 @@ type FilterQuery = (page: number, limit: number) => Promise<FeedPost[]>;
 const QUERIES: Record<PostFilter, FilterQuery> = {
   myPosts: (page, limit) =>
     DataService.filterPostsId(DataService.requireCurrent()._id, page, limit),
-  newPosts: (page, limit) => DataService.filterDatePosts(page, limit, -1),
-  oldPosts: (page, limit) => DataService.filterDatePosts(page, limit, 1)
+  newPosts: (page, limit) => DataService.filterDatePosts(page, limit, 'newest'),
+  oldPosts: (page, limit) => DataService.filterDatePosts(page, limit, 'oldest')
 };
 
 export const FiltersPost = {

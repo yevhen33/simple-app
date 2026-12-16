@@ -19,24 +19,59 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('sendRequest', () => {
-  it('posts fields as FormData under /api and skips undefined values', async () => {
+  it('puts filters in the query string under /api and skips undefined values', async () => {
     const fetchMock = mockFetch(200, []);
     await DataService.filterPostsId('u1');
 
     const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(url).toBe('/api/get-posts-id');
-    expect(init?.method).toBe('POST');
-    const body = init?.body as FormData;
-    expect(body.get('_id')).toBe('u1');
-    expect(body.has('limit')).toBe(false);
+    expect(url).toBe('/api/posts?author=u1');
+    expect(init?.method).toBe('GET');
+    expect(init?.body).toBeUndefined();
   });
 
-  it('sends only whether the user likes the post, never who they are', async () => {
+  it('sends JSON bodies', async () => {
+    const fetchMock = mockFetch(200, {});
+    await DataService.editComment('c1', 'hello');
+
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe('/api/comments/c1');
+    expect(init?.method).toBe('PATCH');
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
+    expect(JSON.parse(String(init?.body))).toEqual({ content: 'hello' });
+  });
+
+  it('likes with PUT and unlikes with DELETE, never saying who the user is', async () => {
     const fetchMock = mockFetch(200, {});
     await DataService.updateLikes('p1', true);
+    await DataService.updateLikes('p1', false);
+
+    const calls = fetchMock.mock.calls.map(([url, init]) => [url, init?.method, init?.body]);
+    expect(calls).toEqual([
+      ['/api/posts/p1/likes', 'PUT', undefined],
+      ['/api/posts/p1/likes', 'DELETE', undefined]
+    ]);
+  });
+
+  it('escapes ids in paths', async () => {
+    const fetchMock = mockFetch(200, {});
+    await DataService.findCommentID('../users');
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/comments/..%2Fusers');
+  });
+
+  it('uploads images as multipart and returns the stored name', async () => {
+    const fetchMock = mockFetch(201, { name: 'user-1.png' });
+    const name = await DataService.uploadUserImg(new File(['x'], 'a.png', { type: 'image/png' }));
+
+    expect(name).toBe('user-1.png');
     const body = fetchMock.mock.calls[0]?.[1]?.body as FormData;
-    expect([...body.keys()]).toEqual(['_id', 'liked']);
-    expect(body.get('liked')).toBe('true');
+    expect(body.get('image')).toBeInstanceOf(File);
+  });
+
+  it('reads a wrong login as false and a missing record as null', async () => {
+    mockFetch(401, { error: 'Wrong login or password' });
+    expect(await DataService.findUser({ login: 'a', password: 'b' })).toBe(false);
+    mockFetch(404, { error: 'Not found' });
+    expect(await DataService.findPostID('p1')).toBeNull();
   });
 
   it('throws ApiError with the server message on failure', async () => {
@@ -51,7 +86,7 @@ describe('sendRequest', () => {
 
 describe('signed-out handling', () => {
   it('on 401 clears the stored user and goes to the login page', async () => {
-    DataService.installCurrentUser({ _id: '1', login: 'a@b.c', name: 'Ann', foto: '' });
+    DataService.installCurrentUser({ _id: '1', login: 'a@b.c', name: 'Ann', photo: '' });
     window.location.hash = '#feed';
     mockFetch(401, { error: 'Not signed in' });
 
@@ -63,7 +98,7 @@ describe('signed-out handling', () => {
   });
 
   it('keeps the stored user on other errors', async () => {
-    DataService.installCurrentUser({ _id: '1', login: 'a@b.c', name: 'Ann', foto: '' });
+    DataService.installCurrentUser({ _id: '1', login: 'a@b.c', name: 'Ann', photo: '' });
     mockFetch(403, { error: 'Forbidden' });
 
     await DataService.getAllPosts().catch(() => undefined);
@@ -73,7 +108,7 @@ describe('signed-out handling', () => {
 
 describe('local state', () => {
   it('stores and clears the session', () => {
-    DataService.installCurrentUser({ _id: '1', login: 'a@b.c', name: 'Ann', foto: '' });
+    DataService.installCurrentUser({ _id: '1', login: 'a@b.c', name: 'Ann', photo: '' });
     DataService.installPaginationLimit(3);
     expect(DataService.getCurrent()?.name).toBe('Ann');
 
@@ -93,7 +128,7 @@ describe('local state', () => {
   it('never keeps the signed-in user in localStorage, and removes the old copy on sign-out', () => {
     localStorage.setItem('currentUser', JSON.stringify({ _id: 'old', name: 'Old' }));
     DataService.clearSession();
-    DataService.installCurrentUser({ _id: '1', login: 'a@b.c', name: 'Ann', foto: '' });
+    DataService.installCurrentUser({ _id: '1', login: 'a@b.c', name: 'Ann', photo: '' });
 
     expect(DataService.getCurrent()?.name).toBe('Ann');
     // Only the cross-tab signal is left, and it says nothing about the user
@@ -103,7 +138,7 @@ describe('local state', () => {
 
   it('tells other tabs about a sign-in or sign-out, but not about its own reload', async () => {
     const before = localStorage.getItem('sessionChanged');
-    mockFetch(200, { _id: 'u1', login: 'a@b.c', name: 'Ann', foto: '' });
+    mockFetch(200, { _id: 'u1', login: 'a@b.c', name: 'Ann', photo: '' });
     await DataService.loadCurrentUser();
     expect(localStorage.getItem('sessionChanged')).toBe(before);
 
@@ -122,7 +157,7 @@ describe('loadCurrentUser', () => {
       _id: 'u1',
       login: 'a@b.c',
       name: 'Ann',
-      foto: 'user-1.png',
+      photo: 'user-1.png',
       gender: '',
       date: '',
       created: ''
@@ -131,7 +166,7 @@ describe('loadCurrentUser', () => {
     const user = await DataService.loadCurrentUser();
 
     expect(fetchMock).toHaveBeenCalledWith('/api/me');
-    expect(user).toEqual({ _id: 'u1', login: 'a@b.c', name: 'Ann', foto: 'user-1.png' });
+    expect(user).toEqual({ _id: 'u1', login: 'a@b.c', name: 'Ann', photo: 'user-1.png' });
     expect(DataService.getCurrent()).toEqual(user);
   });
 

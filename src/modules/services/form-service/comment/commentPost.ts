@@ -4,9 +4,8 @@ import { DataService } from '../../dataService.ts';
 import { formRecordId, formText } from '../formFields.ts';
 
 export async function commentPost(form: HTMLFormElement): Promise<void> {
-  const newComment = await DataService.addNewComment({
-    content: formText(form, 'content'),
-    post: formRecordId(form)
+  const newComment = await DataService.addNewComment(formRecordId(form), {
+    content: formText(form, 'content')
   });
 
   const element = await new CommentView(newComment, DataService, []).render();

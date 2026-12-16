@@ -19,7 +19,7 @@ class CommentFeelView implements View {
     const content = elementCreate({ elem: 'div', class: 'comment-content' });
     const more = await loadMore(content, async page => {
       const all = await DataService.getCommentsPost(postId, page);
-      const topLevel = all.filter(comment => !comment.commentID);
+      const topLevel = all.filter(comment => !comment.parentId);
       // A comment posted on this page is already shown; a later page would bring it again
       const shown = new Set(
         [...content.querySelectorAll<HTMLElement>('[data-comment]')].map(el => el.dataset.comment)
@@ -29,7 +29,7 @@ class CommentFeelView implements View {
         new CommentView(
           comment,
           DataService,
-          all.filter(reply => reply.commentID === comment._id)
+          all.filter(reply => reply.parentId === comment._id)
         ).render()
       );
       return { elements, hasMore: topLevel.length === LIST_PAGE_SIZE };

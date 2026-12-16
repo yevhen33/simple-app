@@ -10,8 +10,8 @@ import { SocketService } from './chat-service/socketService.ts';
 
 const post: Post = {
   _id: 'p1',
-  titlePost: '',
-  descriptionPost: '',
+  title: '',
+  description: '',
   imageSrc: '',
   created: '',
   user: 'u2',
@@ -23,7 +23,7 @@ beforeEach(() => {
   DataService.clearSession();
   localStorage.clear();
   window.location.hash = '';
-  DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', foto: '' });
+  DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', photo: '' });
 });
 
 describe('PostService.postLike', () => {
@@ -72,7 +72,7 @@ describe('PostService.showLikes', () => {
     PostService.showLikes(
       counter,
       '.feed-post',
-      [{ _id: 'u2', name: '<b>Bob</b>', foto: '' }],
+      [{ _id: 'u2', name: '<b>Bob</b>', photo: '' }],
       'Likes'
     );
 
@@ -95,8 +95,8 @@ describe('userDelete', () => {
   }
 
   it('signs out after deleting yourself', async () => {
-    vi.spyOn(DataService, 'deleteUser').mockResolvedValue('Delete');
-    const signOut = vi.spyOn(DataService, 'signOut').mockResolvedValue('Signed out');
+    vi.spyOn(DataService, 'deleteUser').mockResolvedValue(null);
+    const signOut = vi.spyOn(DataService, 'signOut').mockResolvedValue(null);
     await userDelete(button('u1'), '#login');
 
     expect(signOut).toHaveBeenCalledOnce();
@@ -105,7 +105,7 @@ describe('userDelete', () => {
   });
 
   it('stays signed in after deleting someone else', async () => {
-    vi.spyOn(DataService, 'deleteUser').mockResolvedValue('Delete');
+    vi.spyOn(DataService, 'deleteUser').mockResolvedValue(null);
     await userDelete(button('u2'), '#all');
 
     expect(DataService.getCurrent()?._id).toBe('u1');

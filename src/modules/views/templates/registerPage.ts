@@ -8,7 +8,7 @@ export function regPage(): HTMLElement {
     class: 'form',
     id: 'user-register',
     title: 'New User Registration',
-    bottonText: 'Already registered<br>',
+    footerText: 'Already registered<br>',
     changeText: 'Log in',
     content: registerContent,
     btn: 'register',

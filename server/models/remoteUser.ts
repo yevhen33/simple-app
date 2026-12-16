@@ -2,5 +2,5 @@
 export const remoteUser = {
   _id: 'remote',
   name: 'Remote User',
-  foto: '/img/not-foto.png'
+  photo: '/img/not-foto.png'
 } as const;

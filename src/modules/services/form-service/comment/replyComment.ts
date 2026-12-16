@@ -14,10 +14,9 @@ export async function replyComment(form: HTMLFormElement): Promise<void> {
   const parentComment = await DataService.findCommentID(commentId);
   if (!parentComment) throw new Error('The comment being answered no longer exists');
 
-  const newComment = await DataService.addNewComment({
+  const newComment = await DataService.addNewComment(parentComment.post, {
     content: formText(form, 'content'),
-    post: parentComment.post,
-    commentID: commentId
+    parentId: commentId
   });
 
   replyBlock.append(await new CommentReplyView(newComment, author, authorName).render());

@@ -22,57 +22,57 @@ beforeEach(async () => {
   ann = signedIn.agent;
   annId = signedIn.user._id;
   const post = await ann
-    .post('/api/new-post')
+    .post('/api/posts')
     .field('imageSrc', await placeUpload(app, 'user-post.png'));
   postId = post.body._id;
 });
 
 describe('image fields accept only files uploaded here', () => {
-  it.each(NOT_OUR_UPLOADS)('new-user refuses foto %s', async foto => {
+  it.each(NOT_OUR_UPLOADS)('new-user refuses photo %s', async photo => {
     const res = await app.request
-      .post('/api/new-user')
+      .post('/api/users')
       .field('login', 'eve@example.com')
       .field('name', 'Eve')
       .field('password', 'secret123')
-      .field('foto', foto);
+      .field('photo', photo);
     expect(res.status).toBe(400);
   });
 
-  it.each(NOT_OUR_UPLOADS)('change-user refuses foto %s', async foto => {
-    const res = await ann.post('/api/change-user').field('_id', annId).field('foto', foto);
+  it.each(NOT_OUR_UPLOADS)('change-user refuses photo %s', async photo => {
+    const res = await ann.patch(`/api/users/${annId}`).field('photo', photo);
     expect(res.status).toBe(400);
-    expect((await ann.get('/api/me')).body.foto).toBe('');
+    expect((await ann.get('/api/me')).body.photo).toBe('');
   });
 
   it.each(NOT_OUR_UPLOADS)('new-post refuses imageSrc %s', async imageSrc => {
-    const res = await ann.post('/api/new-post').field('imageSrc', imageSrc);
+    const res = await ann.post('/api/posts').field('imageSrc', imageSrc);
     expect(res.status).toBe(400);
   });
 
   it.each(NOT_OUR_UPLOADS)('edit-post refuses imageSrc %s', async imageSrc => {
-    const res = await ann.post('/api/edit-post').field('_id', postId).field('imageSrc', imageSrc);
+    const res = await ann.patch(`/api/posts/${postId}`).field('imageSrc', imageSrc);
     expect(res.status).toBe(400);
-    const post = await ann.post('/api/get-post').field('_id', postId);
+    const post = await ann.get(`/api/posts/${postId}`);
     expect(post.body.imageSrc).toBe('user-post.png');
   });
 
   it('still allows registering without a photo', async () => {
     const res = await app.request
-      .post('/api/new-user')
+      .post('/api/users')
       .field('login', 'eve@example.com')
       .field('name', 'Eve')
       .field('password', 'secret123')
-      .field('foto', '');
+      .field('photo', '');
     expect(res.status).toBe(201);
   });
 
-  it('accepts an upload by its bare name or with the old "uploads/" prefix', async () => {
+  it('accepts an upload by its bare name only', async () => {
     const name = await placeUpload(app, 'user-new.png');
-    expect((await ann.post('/api/new-post').field('imageSrc', name)).status).toBe(201);
+    expect((await ann.post('/api/posts').field('imageSrc', name)).status).toBe(201);
+    // Stored names lost the old "uploads/" prefix in a start-up migration
     const prefixed = await ann
-      .post('/api/change-user')
-      .field('_id', annId)
-      .field('foto', `uploads/${await placeUpload(app, 'user-photo.png')}`);
-    expect(prefixed.status).toBe(200);
+      .patch(`/api/users/${annId}`)
+      .field('photo', `uploads/${await placeUpload(app, 'user-photo.png')}`);
+    expect(prefixed.status).toBe(400);
   });
 });

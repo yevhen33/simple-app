@@ -11,7 +11,7 @@ const ann: User = {
   _id: 'u1',
   login: 'ann@example.com',
   name: 'Ann',
-  foto: '',
+  photo: '',
   gender: '',
   date: '',
   created: ''
@@ -36,7 +36,7 @@ beforeEach(() => {
   DataService.clearSession();
   localStorage.clear();
   window.location.hash = '';
-  DataService.installCurrentUser({ _id: 'u1', login: 'ann@example.com', name: 'Ann', foto: '' });
+  DataService.installCurrentUser({ _id: 'u1', login: 'ann@example.com', name: 'Ann', photo: '' });
 });
 
 describe('register form', () => {
@@ -65,7 +65,7 @@ describe('register form', () => {
     await submit();
 
     expect(addNewUser).toHaveBeenCalledWith(
-      expect.objectContaining({ login: 'ann@example.com', gender: 'male', foto: '' })
+      expect.objectContaining({ login: 'ann@example.com', gender: 'male', photo: '' })
     );
     expect(window.location.hash).toBe('#login');
   });
@@ -99,12 +99,11 @@ describe('change user form', () => {
       .mockResolvedValue({ ...ann, name: 'Annie' });
     await changeUser(formWith({ name: 'Annie', password: '' }, 'u1'));
 
-    expect(upDataUser).toHaveBeenCalledWith({
-      _id: 'u1',
+    expect(upDataUser).toHaveBeenCalledWith('u1', {
       name: 'Annie',
       password: undefined,
       currentPassword: undefined,
-      foto: undefined
+      photo: undefined
     });
     expect(DataService.getCurrent()?.name).toBe('Annie');
     expect(window.location.hash).toBe('#current');
@@ -118,12 +117,11 @@ describe('change user form: password', () => {
       formWith({ name: 'Ann', currentPassword: 'old-secret', password: 'new-secret' }, 'u1')
     );
 
-    expect(upDataUser).toHaveBeenCalledWith({
-      _id: 'u1',
+    expect(upDataUser).toHaveBeenCalledWith('u1', {
       name: 'Ann',
       password: 'new-secret',
       currentPassword: 'old-secret',
-      foto: undefined
+      photo: undefined
     });
   });
 
@@ -143,18 +141,17 @@ describe('change user form: password', () => {
 describe('post forms', () => {
   it('refuses to create a post without an image', async () => {
     const addNewPost = vi.spyOn(DataService, 'addNewPost');
-    await expect(createPost(formWith({ titlePost: 'Hi' }))).rejects.toThrow('needs an image');
+    await expect(createPost(formWith({ title: 'Hi' }))).rejects.toThrow('needs an image');
     expect(addNewPost).not.toHaveBeenCalled();
   });
 
   it('edits text without touching the image', async () => {
     const editPostData = vi.spyOn(DataService, 'editPostData').mockResolvedValue(null as never);
-    await editPost(formWith({ titlePost: 'New', descriptionPost: 'Text' }, 'p1'));
+    await editPost(formWith({ title: 'New', description: 'Text' }, 'p1'));
 
-    expect(editPostData).toHaveBeenCalledWith({
-      _id: 'p1',
-      titlePost: 'New',
-      descriptionPost: 'Text',
+    expect(editPostData).toHaveBeenCalledWith('p1', {
+      title: 'New',
+      description: 'Text',
       imageSrc: undefined
     });
     expect(window.location.hash).toBe('#feed');

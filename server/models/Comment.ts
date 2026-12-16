@@ -12,12 +12,12 @@ const commentSchema = new Schema({
   created: { type: Date, default: Date.now },
   likes: [{ ref: 'User', type: Schema.Types.ObjectId }],
   // Set only on replies: the id of the top-level comment being answered
-  commentID: { type: String }
+  parentId: { type: String }
 });
 
 // A post's comments, a comment's replies, and an author's comments on account deletion
 commentSchema.index({ post: 1, created: 1 });
-commentSchema.index({ commentID: 1 });
+commentSchema.index({ parentId: 1 });
 commentSchema.index({ author: 1 });
 
 export type CommentData = InferSchemaType<typeof commentSchema>;

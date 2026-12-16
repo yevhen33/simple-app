@@ -20,7 +20,7 @@ describe('users API', () => {
   it('rejects a second user with the same login (case-insensitive)', async () => {
     await registerUser(app.request);
     const res = await app.request
-      .post('/api/new-user')
+      .post('/api/users')
       .field('login', 'ANN@example.com')
       .field('name', 'Other')
       .field('password', 'secret123');
@@ -29,7 +29,7 @@ describe('users API', () => {
   });
 
   it('requires name and password on registration', async () => {
-    const res = await app.request.post('/api/new-user').field('login', 'x@example.com');
+    const res = await app.request.post('/api/users').field('login', 'x@example.com');
     expect(res.status).toBe(400);
   });
 
@@ -37,52 +37,51 @@ describe('users API', () => {
     await registerUser(app.request);
 
     const ok = await app.request
-      .post('/api/get-user')
+      .post('/api/session')
       .field('login', 'ann@example.com')
       .field('password', 'secret123');
     expect(ok.body).toMatchObject({ name: 'Ann' });
     expect(ok.body).not.toHaveProperty('password');
 
     const wrong = await app.request
-      .post('/api/get-user')
+      .post('/api/session')
       .field('login', 'ann@example.com')
       .field('password', 'nope-nope');
-    expect(wrong.body).toBe(false);
+    expect(wrong.status).toBe(401);
   });
 
   it('lists only public profiles: no logins (emails), passwords or personal data', async () => {
     await registerUser(app.request, {
       login: 'bob@example.com',
       name: 'Bob',
-      foto: await placeUpload(app, 'user-bob.png'),
+      photo: await placeUpload(app, 'user-bob.png'),
       gender: 'male',
       date: '1990-01-01'
     });
     const { agent } = await signUp(app);
-    const res = await agent.get('/api/get-users-list');
+    const res = await agent.get('/api/users');
 
     // Your own profile is not in the list
     expect(res.body).toHaveLength(1);
-    expect(Object.keys(res.body[0]).sort()).toEqual(['_id', 'foto', 'name']);
+    expect(Object.keys(res.body[0]).sort()).toEqual(['_id', 'name', 'photo']);
   });
 
   it('returns the full profile only to its owner', async () => {
     const ann = await signUp(app, { gender: 'female' });
     const bob = await signUp(app, { login: 'bob@example.com', name: 'Bob' });
 
-    const own = await ann.agent.post('/api/get-user-id').field('_id', ann.user._id);
+    const own = await ann.agent.get(`/api/users/${ann.user._id}`);
     expect(own.body).toMatchObject({ login: 'ann@example.com', gender: 'female' });
     expect(own.body).not.toHaveProperty('password');
 
-    const other = await bob.agent.post('/api/get-user-id').field('_id', ann.user._id);
-    expect(Object.keys(other.body).sort()).toEqual(['_id', 'foto', 'name']);
+    const other = await bob.agent.get(`/api/users/${ann.user._id}`);
+    expect(Object.keys(other.body).sort()).toEqual(['_id', 'name', 'photo']);
   });
 
   it('changes only editable fields and re-hashes a new password', async () => {
     const { user, agent } = await signUp(app);
     const res = await agent
-      .post('/api/change-user')
-      .field('_id', user._id)
+      .patch(`/api/users/${user._id}`)
       .field('name', 'Annie')
       .field('login', 'hijack@example.com')
       .field('currentPassword', 'secret123')
@@ -91,7 +90,7 @@ describe('users API', () => {
     expect(res.body).toMatchObject({ name: 'Annie', login: 'ann@example.com' });
 
     const login = await app.request
-      .post('/api/get-user')
+      .post('/api/session')
       .field('login', 'ann@example.com')
       .field('password', 'brand-new-pass');
     expect(login.body).toMatchObject({ name: 'Annie' });
@@ -103,8 +102,7 @@ describe('users API', () => {
   ])('refuses a password change with a %s current password', async (_case, current) => {
     const { user, agent } = await signUp(app);
     const req = agent
-      .post('/api/change-user')
-      .field('_id', user._id)
+      .patch(`/api/users/${user._id}`)
       .field('name', 'Annie')
       .field('password', 'brand-new-pass');
     if (current) req.field('currentPassword', current);
@@ -113,7 +111,7 @@ describe('users API', () => {
     expect(res.status).toBe(403);
     // Nothing changed: neither the password nor the other fields
     const login = await app.request
-      .post('/api/get-user')
+      .post('/api/session')
       .field('login', 'ann@example.com')
       .field('password', 'secret123');
     expect(login.body).toMatchObject({ name: 'Ann' });
@@ -123,14 +121,13 @@ describe('users API', () => {
     const { user, agent } = await signUp(app);
     const other = supertest.agent(app.app);
     await other
-      .post('/api/get-user')
+      .post('/api/session')
       .field('login', 'ann@example.com')
       .field('password', 'secret123');
     expect((await other.get('/api/me')).status).toBe(200);
 
     const res = await agent
-      .post('/api/change-user')
-      .field('_id', user._id)
+      .patch(`/api/users/${user._id}`)
       .field('currentPassword', 'secret123')
       .field('password', 'brand-new-pass');
 
@@ -148,24 +145,24 @@ describe('users API', () => {
 
   it('does not ask for the current password when only the profile changes', async () => {
     const { user, agent } = await signUp(app);
-    const res = await agent.post('/api/change-user').field('_id', user._id).field('name', 'Annie');
+    const res = await agent.patch(`/api/users/${user._id}`).field('name', 'Annie');
     expect(res.status).toBe(200);
   });
 
   it('keeps the password when the change form leaves it empty', async () => {
     const { user, agent } = await signUp(app);
-    await agent.post('/api/change-user').field('_id', user._id).field('name', 'Annie');
+    await agent.patch(`/api/users/${user._id}`).field('name', 'Annie');
 
     const login = await app.request
-      .post('/api/get-user')
+      .post('/api/session')
       .field('login', 'ann@example.com')
       .field('password', 'secret123');
     expect(login.body).toMatchObject({ name: 'Annie' });
   });
 
-  it('answers 400 for malformed ids instead of crashing', async () => {
+  it('answers 404 for malformed ids instead of crashing', async () => {
     const { agent } = await signUp(app);
-    const res = await agent.post('/api/get-user-id').field('_id', 'not-an-id');
-    expect(res.status).toBe(400);
+    const res = await agent.get(`/api/users/not-an-id`);
+    expect(res.status).toBe(404);
   });
 });

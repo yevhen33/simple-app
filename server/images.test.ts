@@ -27,17 +27,20 @@ describe('resolveUpload', () => {
     expect(resolveUpload('/srv/uploads', 'user-1.png')).toBe(
       path.join('/srv/uploads', 'user-1.png')
     );
-    expect(resolveUpload('/srv/uploads', 'uploads/user-1.png')).toBe(
-      path.join('/srv/uploads', 'user-1.png')
-    );
   });
 
-  it.each(['../server/app.ts', '/etc/passwd', 'a/b.png', '..\\x.png', '.env', '', 42])(
-    'rejects %s',
-    name => {
-      expect(resolveUpload('/srv/uploads', name)).toBeNull();
-    }
-  );
+  it.each([
+    'uploads/user-1.png',
+    '../server/app.ts',
+    '/etc/passwd',
+    'a/b.png',
+    '..\\x.png',
+    '.env',
+    '',
+    42
+  ])('rejects %s', name => {
+    expect(resolveUpload('/srv/uploads', name)).toBeNull();
+  });
 });
 
 describe('image filters', () => {
@@ -55,20 +58,20 @@ describe('image filters', () => {
 
 describe('image endpoints', () => {
   it('uploads an image under a generated name', async () => {
-    const res = await app.request.post('/api/upload-img').attach('foto', await pngBuffer(), {
+    const res = await app.request.post('/api/uploads').attach('image', await pngBuffer(), {
       filename: '../../evil name.png',
       contentType: 'image/png'
     });
 
-    expect(res.status).toBe(200);
-    expect(res.body).toMatch(/^user-\d+-[0-9a-f]+\.png$/);
-    expect(existsSync(path.join(app.uploadsDir, res.body))).toBe(true);
+    expect(res.status).toBe(201);
+    expect(res.body.name).toMatch(/^user-\d+-[0-9a-f]+\.png$/);
+    expect(existsSync(path.join(app.uploadsDir, res.body.name))).toBe(true);
   });
 
   it('refuses non-image uploads', async () => {
     const res = await app.request
-      .post('/api/upload-img')
-      .attach('foto', Buffer.from('<script>'), { filename: 'x.html', contentType: 'text/html' });
+      .post('/api/uploads')
+      .attach('image', Buffer.from('<script>'), { filename: 'x.html', contentType: 'text/html' });
     expect(res.status).toBe(400);
   });
 
@@ -77,50 +80,45 @@ describe('image endpoints', () => {
     const original = await pngBuffer();
     await writeFile(file, original);
     const { agent } = await signUp(app);
-    await agent.post('/api/new-post').field('imageSrc', 'user-filter.png');
+    await agent.post('/api/posts').field('imageSrc', 'user-filter.png');
 
-    const res = await agent
-      .post('/api/img-filter-add')
-      .field('imgSrc', 'user-filter.png')
-      .field('imgFilter', 'invert');
+    const res = await agent.post(`/api/uploads/user-filter.png/filters`).field('filter', 'invert');
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(204);
     expect((await readFile(file)).equals(original)).toBe(false);
   });
 
   it('refuses unknown filters and paths outside uploads', async () => {
     const { agent } = await signUp(app);
     const unknown = await agent
-      .post('/api/img-filter-add')
-      .field('imgSrc', 'user-filter.png')
-      .field('imgFilter', 'constructor');
+      .post(`/api/uploads/user-filter.png/filters`)
+      .field('filter', 'constructor');
     expect(unknown.status).toBe(400);
 
     const traversal = await agent
-      .post('/api/img-filter-add')
-      .field('imgSrc', '../package.json')
-      .field('imgFilter', 'invert');
-    expect(traversal.status).toBe(400);
+      .post(`/api/uploads/${encodeURIComponent('../package.json')}/filters`)
+      .field('filter', 'invert');
+    expect(traversal.status).toBe(404);
   });
 
   it('deletes your photo, clears it from the profile, and only inside uploads', async () => {
     await writeFile(path.join(app.uploadsDir, 'user-del.png'), 'x');
-    const { agent } = await signUp(app, { foto: 'user-del.png' });
-    const ok = await agent.delete('/api/delete-img').field('img', 'user-del.png');
-    expect(ok.status).toBe(200);
+    const { agent } = await signUp(app, { photo: 'user-del.png' });
+    const ok = await agent.delete(`/api/uploads/user-del.png`);
+    expect(ok.status).toBe(204);
     expect(existsSync(path.join(app.uploadsDir, 'user-del.png'))).toBe(false);
-    expect((await agent.get('/api/me')).body.foto).toBe('');
+    expect((await agent.get('/api/me')).body.photo).toBe('');
 
-    const traversal = await agent.delete('/api/delete-img').field('img', '../package.json');
+    const traversal = await agent.delete(`/api/uploads/../package.json`);
     expect(traversal.status).toBe(404);
   });
 
   it('refuses to delete the image of a post', async () => {
     const { agent } = await signUp(app);
     await writeFile(path.join(app.uploadsDir, 'user-post-img.png'), 'x');
-    await agent.post('/api/new-post').field('imageSrc', 'user-post-img.png');
+    await agent.post('/api/posts').field('imageSrc', 'user-post-img.png');
 
-    const res = await agent.delete('/api/delete-img').field('img', 'user-post-img.png');
+    const res = await agent.delete(`/api/uploads/user-post-img.png`);
 
     expect(res.status).toBe(409);
     expect(existsSync(path.join(app.uploadsDir, 'user-post-img.png'))).toBe(true);
@@ -131,27 +129,25 @@ describe('image endpoints', () => {
     ['a GIF', 'GIF89a\x01\x00\x01\x00\x00\x00\x00', 'image/png']
   ])('refuses %s uploaded as PNG', async (_name, content, contentType) => {
     const res = await app.request
-      .post('/api/upload-img')
-      .attach('foto', Buffer.from(content, 'latin1'), { filename: 'x.png', contentType });
+      .post('/api/uploads')
+      .attach('image', Buffer.from(content, 'latin1'), { filename: 'x.png', contentType });
     expect(res.status).toBe(400);
   });
 
   it('refuses a real PNG declared as JPEG', async () => {
     const res = await app.request
-      .post('/api/upload-img')
-      .attach('foto', await pngBuffer(), { filename: 'x.jpg', contentType: 'image/jpeg' });
+      .post('/api/uploads')
+      .attach('image', await pngBuffer(), { filename: 'x.jpg', contentType: 'image/jpeg' });
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/does not match/);
   });
 
   it('refuses uploads with huge dimensions and keeps no file', async () => {
     const before = await readdir(app.uploadsDir);
-    const res = await app.request
-      .post('/api/upload-img')
-      .attach('foto', await decompressionBomb(), {
-        filename: 'bomb.png',
-        contentType: 'image/png'
-      });
+    const res = await app.request.post('/api/uploads').attach('image', await decompressionBomb(), {
+      filename: 'bomb.png',
+      contentType: 'image/png'
+    });
 
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/at most 4000/);
@@ -160,8 +156,11 @@ describe('image endpoints', () => {
 
   it('refuses uploads that are not really images', async () => {
     const res = await app.request
-      .post('/api/upload-img')
-      .attach('foto', Buffer.from('not an image'), { filename: 'x.png', contentType: 'image/png' });
+      .post('/api/uploads')
+      .attach('image', Buffer.from('not an image'), {
+        filename: 'x.png',
+        contentType: 'image/png'
+      });
     expect(res.status).toBe(400);
   });
 
@@ -170,12 +169,9 @@ describe('image endpoints', () => {
     const bomb = await decompressionBomb();
     await writeFile(file, bomb);
     const { agent } = await signUp(app);
-    await agent.post('/api/new-post').field('imageSrc', 'user-bomb.png');
+    await agent.post('/api/posts').field('imageSrc', 'user-bomb.png');
 
-    const res = await agent
-      .post('/api/img-filter-add')
-      .field('imgSrc', 'user-bomb.png')
-      .field('imgFilter', 'blur');
+    const res = await agent.post(`/api/uploads/user-bomb.png/filters`).field('filter', 'blur');
 
     expect(res.status).toBe(400);
     expect((await readFile(file)).equals(bomb)).toBe(true);
@@ -186,13 +182,12 @@ describe('image endpoints', () => {
     const file = path.join(app.uploadsDir, 'user-big.png');
     await writeFile(file, await pngBuffer(1500, 1500));
     const { agent } = await signUp(app);
-    await agent.post('/api/new-post').field('imageSrc', 'user-big.png');
+    await agent.post('/api/posts').field('imageSrc', 'user-big.png');
 
     const finished: string[] = [];
     const filter = agent
-      .post('/api/img-filter-add')
-      .field('imgSrc', 'user-big.png')
-      .field('imgFilter', 'blur')
+      .post(`/api/uploads/user-big.png/filters`)
+      .field('filter', 'blur')
       .then(res => {
         finished.push('filter');
         return res;
@@ -203,7 +198,7 @@ describe('image endpoints', () => {
     finished.push('me');
 
     expect(me.status).toBe(200);
-    expect((await filter).status).toBe(200);
+    expect((await filter).status).toBe(204);
     expect(finished).toEqual(['me', 'filter']);
   });
 });

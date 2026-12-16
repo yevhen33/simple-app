@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
-import { unlink } from 'node:fs/promises';
+import { copyFile, rename, rm, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import multer from 'multer';
 import { HttpError } from './httpError.ts';
@@ -19,16 +19,44 @@ const EXTENSIONS: Record<string, string> = {
  */
 export function resolveUpload(uploadsDir: string, name: unknown): string | null {
   if (typeof name !== 'string') return null;
-  // Older clients sent "uploads/<file>"; only the bare file name is meaningful
-  const fileName = name.replace(/^uploads\//, '');
-  if (!/^[^/\\\0]+$/.test(fileName) || fileName.startsWith('.')) return null;
-  return path.join(uploadsDir, fileName);
+  if (!/^[^/\\\0]+$/.test(name) || name.startsWith('.')) return null;
+  return path.join(uploadsDir, name);
 }
 
-/** Deletes an uploaded image; missing files and unsafe names are ignored. */
+/**
+ * Where the unfiltered copy of an upload is kept once a filter is applied.
+ * A dot folder: express.static does not serve it and the orphan cleanup skips it.
+ */
+export function originalsDir(uploadsDir: string): string {
+  return path.join(uploadsDir, '.originals');
+}
+
+function originalOf(filePath: string): string {
+  return path.join(originalsDir(path.dirname(filePath)), path.basename(filePath));
+}
+
+/** Keeps the unfiltered image before the first filter; later filters stack on the current one. */
+export async function keepOriginal(filePath: string): Promise<void> {
+  const original = originalOf(filePath);
+  if (existsSync(original)) return;
+  mkdirSync(path.dirname(original), { recursive: true });
+  await copyFile(filePath, original);
+}
+
+/** Puts the unfiltered image back; false when no filter was ever applied. */
+export async function restoreOriginal(filePath: string): Promise<boolean> {
+  const original = originalOf(filePath);
+  if (!existsSync(original)) return false;
+  await rename(original, filePath);
+  return true;
+}
+
+/** Deletes an uploaded image and its kept original; missing files and unsafe names are ignored. */
 export async function removeUpload(uploadsDir: string, name: unknown): Promise<boolean> {
   const filePath = resolveUpload(uploadsDir, name);
-  if (!filePath || !existsSync(filePath)) return false;
+  if (!filePath) return false;
+  await rm(originalOf(filePath), { force: true });
+  if (!existsSync(filePath)) return false;
   await unlink(filePath);
   return true;
 }

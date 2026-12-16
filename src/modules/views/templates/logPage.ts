@@ -8,7 +8,7 @@ export function logPage(): HTMLElement {
     class: 'form',
     id: 'user-login',
     title: 'Sign in',
-    bottonText: 'If you are not already registered, <br> please',
+    footerText: 'If you are not already registered, <br> please',
     changeText: 'register',
     content: loginContent,
     btn: 'Entry',

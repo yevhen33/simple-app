@@ -57,7 +57,7 @@ export async function registerUser(
   overrides: Record<string, string> = {}
 ) {
   const fields = { login: 'ann@example.com', name: 'Ann', password: 'secret123', ...overrides };
-  const req = request.post('/api/new-user');
+  const req = request.post('/api/users');
   for (const [key, value] of Object.entries(fields)) req.field(key, value);
   const res = await req;
   return res.body as { _id: string; login: string; name: string };
@@ -74,7 +74,7 @@ export async function signUp(ctx: TestApp, overrides: Record<string, string> = {
   const user = await registerUser(ctx.request, overrides);
   const agent = supertest.agent(ctx.app);
   const res = await agent
-    .post('/api/get-user')
+    .post('/api/session')
     .field('login', user.login)
     .field('password', overrides.password ?? 'secret123');
   if (res.status !== 200 || res.body === false) throw new Error(`Could not sign in ${user.login}`);

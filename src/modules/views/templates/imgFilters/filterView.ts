@@ -1,5 +1,5 @@
 import type { ImageFilterName } from '../../../helper/variables.ts';
-import type { DataServiceType } from '../../../services/dataService.ts';
+import { ApiError, type DataServiceType } from '../../../services/dataService.ts';
 import { elementCreate } from '../../../helper/utils/elementCreate.ts';
 import { escapeHtml } from '../../../helper/utils/escapeHtml.ts';
 
@@ -43,6 +43,31 @@ export class FilterView {
     parent.replaceChildren(photo, actions);
   }
 
+  /** Saved filters change the stored image; this brings back the one that was uploaded. */
+  private restoreOriginal(name: string): HTMLElement {
+    const wrapper = elementCreate({ elem: 'div', class: 'filter-restore' });
+    const button = elementCreate({
+      elem: 'button',
+      class: 'btn, btn-img',
+      text: 'restore original'
+    });
+    const status = elementCreate({ elem: 'p', class: 'filter-restore_status' });
+    status.setAttribute('role', 'status');
+    button.addEventListener('click', async () => {
+      try {
+        await this.Data.resetFiltersImg(name);
+        window.location.reload();
+      } catch (err) {
+        status.textContent =
+          err instanceof ApiError && err.status === 409
+            ? 'No filter has been saved on this photo yet'
+            : 'Could not restore the photo, please try again';
+      }
+    });
+    wrapper.append(button, status);
+    return wrapper;
+  }
+
   private filtersPhoto(parent: HTMLElement, url: string): HTMLElement {
     const wrapper = elementCreate({
       elem: 'div',
@@ -73,7 +98,10 @@ export class FilterView {
     if (!post) return wrapper;
 
     this.prevPhoto(photoPrev, post.imageSrc);
-    wrapper.append(this.filtersPhoto(photoPrev, post.imageSrc));
+    wrapper.append(
+      this.restoreOriginal(post.imageSrc),
+      this.filtersPhoto(photoPrev, post.imageSrc)
+    );
     return wrapper;
   }
 }

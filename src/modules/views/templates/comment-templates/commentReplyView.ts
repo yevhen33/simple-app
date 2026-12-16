@@ -40,7 +40,7 @@ export class CommentReplyView {
       elem: 'div',
       class: 'comment-reply',
       content: `<div class="comment-reply_content"><div class="comment-reply_user">
-          <div class="comment-reply_user_img"><img src="${escapeHtml(author.foto || NO_PHOTO)}" alt=""></div>
+          <div class="comment-reply_user_img"><img src="${escapeHtml(author.photo || NO_PHOTO)}" alt=""></div>
           <div class="comment-reply_user_name">${escapeHtml(author.name)}</div>
         </div>
         <div class="comment-reply_text"><span>@${escapeHtml(this.replyTo)}</span> ${escapeHtml(content)}</div></div>`

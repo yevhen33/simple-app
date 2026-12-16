@@ -18,14 +18,14 @@ export async function commentTitleView(
     elementCreate({
       elem: 'div',
       class: 'comment-cont_user',
-      content: `<div class="comment-cont_user_img"><img src="${escapeHtml(info.user.foto || NO_PHOTO)}" alt="${name}"></div>
+      content: `<div class="comment-cont_user_img"><img src="${escapeHtml(info.user.photo || NO_PHOTO)}" alt="${name}"></div>
         <div class="comment-cont_user_name">${name}</div>`
     }),
     elementCreate({
       elem: 'div',
       class: 'comment-cont_post',
-      content: `<div class="comment-cont_post_title">${escapeHtml(info.titlePost)}</div>
-        <div class="comment-cont_post_descr">${escapeHtml(info.descriptionPost)}</div>
+      content: `<div class="comment-cont_post_title">${escapeHtml(info.title)}</div>
+        <div class="comment-cont_post_descr">${escapeHtml(info.description)}</div>
         <div class="comment-cont_post_date">${getTimeDiff(info.created)}</div>`
     })
   );

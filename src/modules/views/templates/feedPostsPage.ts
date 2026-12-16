@@ -44,8 +44,8 @@ export async function feedPosts(
         <div class="feed-post_comment" data-post="${id}"></div>
       </div>
       <div class="feed-post_counter">Like: <span class="likes-counter">${post.likes.length}</span><div>${commentCounter}</div></div>
-      <h2 class="feed-post_title">${escapeHtml(post.titlePost)}</h2>
-      <p class="feed-post_descr">${escapeHtml(post.descriptionPost)}</p>
+      <h2 class="feed-post_title">${escapeHtml(post.title)}</h2>
+      <p class="feed-post_descr">${escapeHtml(post.description)}</p>
       <div class="feed-post_date">${new Date(post.created).toUTCString()}</div>`
   });
 

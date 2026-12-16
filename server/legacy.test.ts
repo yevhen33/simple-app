@@ -13,7 +13,7 @@ async function insertLegacyUser(login: string, password: string) {
     name: 'Old Timer',
     login,
     password,
-    foto: '',
+    photo: '',
     gender: '',
     date: '',
     created: new Date()
@@ -22,7 +22,7 @@ async function insertLegacyUser(login: string, password: string) {
 }
 
 const login = (loginValue: string, password: string) =>
-  app.request.post('/api/get-user').field('login', loginValue).field('password', password);
+  app.request.post('/api/session').field('login', loginValue).field('password', password);
 
 describe('accounts created before password hashing', () => {
   it('can still log in, and the password gets hashed on the way', async () => {
@@ -53,7 +53,7 @@ describe('accounts created before password hashing', () => {
   it('rejects a wrong plain-text password without rehashing', async () => {
     const id = await insertLegacyUser('old@example.com', 'secret123');
 
-    expect((await login('old@example.com', 'secret12')).body).toBe(false);
+    expect((await login('old@example.com', 'secret12')).status).toBe(401);
     expect((await User.findById(id).select('+password'))?.password).toBe('secret123');
   });
 
@@ -65,7 +65,7 @@ describe('accounts created before password hashing', () => {
     });
 
     const duplicate = await app.request
-      .post('/api/new-user')
+      .post('/api/users')
       .field('login', 'ann@mail.com')
       .field('name', 'Ann')
       .field('password', 'secret123');
@@ -76,23 +76,20 @@ describe('accounts created before password hashing', () => {
 describe('content left behind by deleted users', () => {
   it('shows a placeholder author for orphaned posts and comments', async () => {
     const ghost = new Types.ObjectId();
-    const post = await Post.create({ user: ghost, imageSrc: 'x.png', titlePost: 'orphan' });
+    const post = await Post.create({ user: ghost, imageSrc: 'x.png', title: 'orphan' });
     await Comment.create({ content: 'still here', author: ghost, post: post._id });
     const { agent } = await signUp(app);
 
-    const feed = await agent.get('/api/get-all-posts');
+    const feed = await agent.get('/api/posts');
     expect(feed.body[0].user).toMatchObject({ _id: 'remote', name: 'Remote User' });
 
-    const paged = await agent
-      .post('/api/get-date-posts')
-      .field('currentPage', '1')
-      .field('limit', '5');
+    const paged = await agent.get('/api/posts').query({ page: '1', limit: '5' });
     expect(paged.body[0].user.name).toBe('Remote User');
 
-    const title = await agent.post('/api/get-comment-title').field('_id', post._id.toString());
+    const title = await agent.get(`/api/posts/${post._id.toString()}`);
     expect(title.body.user.name).toBe('Remote User');
 
-    const comments = await agent.post('/api/get-comments-post').field('_id', post._id.toString());
+    const comments = await agent.get(`/api/posts/${post._id.toString()}/comments`);
     expect(comments.body[0].author).toMatchObject({ name: 'Remote User' });
   });
 });

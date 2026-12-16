@@ -5,8 +5,8 @@ export type FieldValue = string | File | undefined;
 /** Mirrors server/lib/limits.ts: the server refuses anything beyond these. */
 export const LIMITS = {
   name: 100,
-  titlePost: 100,
-  descriptionPost: 2000,
+  title: 100,
+  description: 2000,
   comment: 1000,
   chatMessage: 1000,
   passwordMinChars: 8,

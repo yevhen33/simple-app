@@ -75,7 +75,7 @@ describe('submitForms', () => {
   });
 
   it('requires an image smaller than 1 MB for a new post', () => {
-    const f = form(field('type="file" name="foto" data-validate="maxSize"'));
+    const f = form(field('type="file" name="photo" data-validate="maxSize"'));
     const input = f.querySelector('input') as HTMLInputElement;
     expect(submitForms(f)).toBe(false);
 

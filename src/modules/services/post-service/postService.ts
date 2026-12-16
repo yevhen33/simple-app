@@ -38,7 +38,7 @@ export const PostService = {
         elementCreate({
           elem: 'div',
           class: 'feed-popup_user',
-          content: `<div class="feed-popup_user_img"><img src="${escapeHtml(like.foto)}" alt="${escapeHtml(like.name)}"></div>
+          content: `<div class="feed-popup_user_img"><img src="${escapeHtml(like.photo)}" alt="${escapeHtml(like.name)}"></div>
             <div class="feed-popup_user_name">${escapeHtml(like.name)}</div>`
         })
       );

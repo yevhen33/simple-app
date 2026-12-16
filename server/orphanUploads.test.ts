@@ -23,13 +23,13 @@ describe('removeOrphanUploads', () => {
 
   it('removes only old files that nothing references', async () => {
     const user = await registerUser(app.request);
-    await User.updateOne({ _id: user._id }, { foto: 'user-photo.png' });
-    await Post.create({ user: user._id, imageSrc: 'uploads/user-legacy.png' });
+    await User.updateOne({ _id: user._id }, { photo: 'user-photo.png' });
+    await Post.create({ user: user._id, imageSrc: 'user-legacy.png' });
 
     const orphan = await upload('user-orphan.png', old);
     const fresh = await upload('user-fresh.png', 1000);
     const photo = await upload('user-photo.png', old);
-    // Referenced with the old "uploads/" prefix and different case
+    // Referenced in a different letter case
     const legacy = await upload('USER-LEGACY.png', old);
     const hidden = await upload('.gitkeep', old);
 

@@ -11,7 +11,7 @@ export function currentUserView(user: CurrentUser): HTMLElement {
     content: `
       <h1>Current User Data</h1> <br><br><br>
       <div class="user">
-        <div class="user-img"><img src="${escapeHtml(user.foto || NO_PHOTO)}" alt="foto user"></div> <br><br>
+        <div class="user-img"><img src="${escapeHtml(user.photo || NO_PHOTO)}" alt="photo user"></div> <br><br>
         Hello, dear friend<strong> ${escapeHtml(user.name)}</strong>!<br>
         Your login - ${escapeHtml(user.login)}, <br> id - ${id}.<br>
         <button class="btn btn-small" data-event="change" data-user="${id}">Change</button>
