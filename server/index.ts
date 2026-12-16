@@ -1,16 +1,19 @@
 import { createServer } from 'node:http';
+import mongoose from 'mongoose';
 import { createApp } from './app.ts';
 import { config } from './config.ts';
-import { createSessionMiddleware } from './lib/auth.ts';
-import { scheduleOrphanCleanup } from './lib/orphanUploads.ts';
 import { connectDB } from './db.ts';
+import { createSessionMiddleware } from './lib/auth.ts';
+import { logger } from './lib/logger.ts';
+import { scheduleOrphanCleanup } from './lib/orphanUploads.ts';
+import { handleShutdownSignals } from './lib/shutdown.ts';
 import { attachSocket, endSockets } from './socket.ts';
 
 try {
   await connectDB(config.mongoUri);
-  console.info('Connected to MongoDB');
+  logger.info('Connected to MongoDB');
 } catch (err) {
-  console.error('Could not connect to MongoDB:', err);
+  logger.fatal({ err }, 'Could not connect to MongoDB');
   process.exit(1);
 }
 
@@ -30,8 +33,16 @@ const app = createApp({
 const httpServer = createServer(app);
 const io = attachSocket(httpServer, sessionMiddleware);
 
-scheduleOrphanCleanup(config.uploadsDir);
+const stopCleanup = scheduleOrphanCleanup(config.uploadsDir);
+
+handleShutdownSignals({
+  httpServer,
+  closeSockets: () => io.close(),
+  closeDatabase: () => mongoose.disconnect(),
+  stopJobs: stopCleanup,
+  log: logger
+});
 
 httpServer.listen(config.port, () => {
-  console.info(`Server running on http://localhost:${config.port}`);
+  logger.info(`Server running on http://localhost:${config.port}`);
 });

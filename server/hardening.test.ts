@@ -36,7 +36,6 @@ describe('account deletion', () => {
       .mockImplementationOnce(() => {
         throw new Error('connection lost');
       });
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const first = await agent.delete('/api/delete-user').field('_id', user._id);
     expect(first.status).toBe(500);
     failing.mockRestore();

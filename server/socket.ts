@@ -3,6 +3,7 @@ import type { RequestHandler } from 'express';
 import type { SessionData } from 'express-session';
 import { Server } from 'socket.io';
 import { sessionVersionFilter, type SessionEnded } from './lib/auth.ts';
+import { logger } from './lib/logger.ts';
 import { createTokenBucket, type TokenBucketOptions } from './lib/tokenBucket.ts';
 import { User } from './models/User.ts';
 
@@ -129,7 +130,7 @@ export function attachSocket(
       })
       .catch((err: unknown) => {
         // The client only learns that it may retry; details stay in the server log
-        console.error('Socket authentication failed', err);
+        logger.error({ err }, 'Socket authentication failed');
         next(new Error(SERVER_ERROR));
       });
   });

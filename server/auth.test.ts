@@ -2,6 +2,7 @@ import { Jimp } from 'jimp';
 import supertest from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.ts';
+import { logger } from './lib/logger.ts';
 import { Comment } from './models/Comment.ts';
 import { Post } from './models/Post.ts';
 import { User } from './models/User.ts';
@@ -171,12 +172,12 @@ it('refuses to log in, loudly, when a Secure cookie could not reach the browser'
     sessionMiddleware: testSession(true)
   });
   await registerUser(app.request);
-  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const loggedError = vi.spyOn(logger, 'error');
 
   const res = await login(supertest(insecureApp));
 
   expect(res.status).toBe(500);
-  expect(consoleError).toHaveBeenCalled();
+  expect(loggedError).toHaveBeenCalled();
 });
 
 describe('the acting user comes from the session', () => {
