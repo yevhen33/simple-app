@@ -70,3 +70,60 @@ describe('comments API', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('where a comment may point', () => {
+  const MISSING_ID = '64b7f0000000000000000000';
+
+  const post = (fields: Record<string, string>) => {
+    const req = ann.post('/api/new-comment').field('content', 'hello there');
+    for (const [key, value] of Object.entries(fields)) req.field(key, value);
+    return req;
+  };
+
+  it('answers 404 for a post that does not exist', async () => {
+    const res = await post({ post: MISSING_ID });
+    expect(res.status).toBe(404);
+    expect(await Comment.countDocuments()).toBe(0);
+  });
+
+  it('answers 400 for a malformed post id', async () => {
+    expect((await post({ post: 'not-an-id' })).status).toBe(400);
+  });
+
+  it.each([
+    ['missing', MISSING_ID],
+    ['malformed', 'abc']
+  ])('refuses a reply to a %s comment', async (_case, commentID) => {
+    expect((await post({ post: postId, commentID })).status).toBe(400);
+  });
+
+  it('refuses a reply to a comment of another post', async () => {
+    const other = await ann
+      .post('/api/new-post')
+      .field('imageSrc', await placeUpload(app, 'other.png'));
+    const elsewhere = await post({ post: other.body._id });
+
+    const res = await post({ post: postId, commentID: elsewhere.body._id });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/another post/);
+  });
+
+  it('refuses a reply to a reply', async () => {
+    const top = await addComment('top');
+    const reply = await addComment('reply', top._id);
+    expect((await post({ post: postId, commentID: reply._id })).status).toBe(400);
+  });
+
+  it('treats an empty commentID as a top-level comment', async () => {
+    const res = await post({ post: postId, commentID: '' });
+    expect(res.status).toBe(201);
+    expect(res.body.commentID).toBeUndefined();
+  });
+
+  it('accepts the post id in upper case', async () => {
+    const top = await addComment('top');
+    const res = await post({ post: postId.toUpperCase(), commentID: top._id });
+    expect(res.status).toBe(201);
+  });
+});

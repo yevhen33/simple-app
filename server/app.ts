@@ -173,6 +173,24 @@ async function requireOwnImage(req: Request, filePath: string): Promise<void> {
   if (!owned) throw new HttpError(403, FORBIDDEN);
 }
 
+/**
+ * A comment must belong to an existing post; a reply must answer a top-level
+ * comment of that same post (the client shows one level of replies).
+ */
+async function requireCommentTarget(postId: string, parentId: string | undefined): Promise<void> {
+  if (!mongoose.isObjectIdOrHexString(postId)) throw new HttpError(400, 'Invalid post');
+  if (!(await Post.exists({ _id: postId }))) throw new HttpError(404, 'Post not found');
+  if (parentId === undefined) return;
+
+  if (!mongoose.isObjectIdOrHexString(parentId)) throw new HttpError(400, 'Invalid parent comment');
+  const parent = await Comment.findById(parentId, { post: 1, commentID: 1 });
+  if (!parent) throw new HttpError(400, 'Parent comment not found');
+  if (!parent.post.equals(postId)) {
+    throw new HttpError(400, 'Parent comment belongs to another post');
+  }
+  if (parent.commentID) throw new HttpError(400, 'Replies can only answer top-level comments');
+}
+
 async function requireCurrentPassword(userId: string, currentPassword: string | undefined) {
   if (!currentPassword) throw new HttpError(403, 'Current password is required');
   const user = await User.findById(userId).select('+password');
@@ -515,11 +533,14 @@ export function createApp({
 
   api.post('/new-comment', upload.none(), async (req, res) => {
     const body = fields(req);
+    const postId = requireString(body, 'post');
+    const parentId = optionalString(body, 'commentID') || undefined;
+    await requireCommentTarget(postId, parentId);
     const comment = await Comment.create({
       content: requireString(body, 'content'),
       author: currentUserId(req),
-      post: requireString(body, 'post'),
-      commentID: optionalString(body, 'commentID')
+      post: postId,
+      commentID: parentId
     });
     await comment.populate([populateUser('author'), { path: 'post' }]);
     res.status(201).json(comment);
