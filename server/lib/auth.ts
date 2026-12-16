@@ -13,6 +13,9 @@ declare module 'express-session' {
 }
 
 export const SESSION_COOKIE = 'sid';
+
+/** Which live connections (chat sockets) must close when sessions end outside a socket. */
+export type SessionEnded = { sessionId: string } | { userId: string };
 const SESSION_TTL_SECONDS = 14 * 24 * 60 * 60;
 
 export interface SessionOptions {

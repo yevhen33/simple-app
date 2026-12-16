@@ -4,6 +4,9 @@ import { ApiError, DataService } from './dataService.ts';
 import { PostService } from './post-service/postService.ts';
 import { LOGOUT_FAILED_MESSAGE, logout } from './form-service/auth/exitBtn.ts';
 import { userDelete } from './user-service/userDelete.ts';
+import * as chatSocketModule from './chat-service/chatSocket.ts';
+import { UNAUTHORIZED, type ChatSocket } from './chat-service/chatSocket.ts';
+import { SocketService } from './chat-service/socketService.ts';
 
 const post: Post = {
   _id: 'p1',
@@ -131,5 +134,84 @@ describe('logout', () => {
     expect(consoleError).not.toHaveBeenCalled();
     expect(DataService.getCurrent()).toBeNull();
     expect(window.location.hash).toBe('#login');
+  });
+});
+
+describe('SocketService.connect', () => {
+  function fakeSocket({ active = false } = {}) {
+    const handlers: Array<[string, (arg?: unknown) => void]> = [];
+    const socket = {
+      active,
+      connected: false,
+      on: (event: string, handler: (arg?: unknown) => void) => handlers.push([event, handler]),
+      emit: vi.fn(),
+      connect: vi.fn(),
+      disconnect: vi.fn()
+    };
+    const fire = (event: string, arg?: unknown) => {
+      for (const [name, handler] of handlers) if (name === event) handler(arg);
+    };
+    return { socket, chatSocket: socket as unknown as ChatSocket, fire };
+  }
+
+  it('joins the chat without sending who the user is', () => {
+    const { socket, chatSocket, fire } = fakeSocket();
+    SocketService.connect(chatSocket);
+    fire('connect');
+    expect(socket.emit).toHaveBeenCalledWith('connectUser');
+  });
+
+  it('sends the user to the login page when the server refuses the session', () => {
+    const { socket, chatSocket, fire } = fakeSocket();
+    window.location.hash = '#chat';
+    SocketService.connect(chatSocket);
+
+    fire('connect_error', new Error(UNAUTHORIZED));
+
+    expect(socket.disconnect).toHaveBeenCalled();
+    expect(DataService.getCurrent()).toBeNull();
+    expect(window.location.hash).toBe('#login');
+  });
+
+  it('leaves transport errors to socket.io, which is still retrying', () => {
+    vi.useFakeTimers();
+    const { socket, chatSocket, fire } = fakeSocket({ active: true });
+    window.location.hash = '#chat';
+    SocketService.connect(chatSocket);
+
+    fire('connect_error', new Error('xhr poll error'));
+    vi.runAllTimers();
+
+    expect(socket.connect).not.toHaveBeenCalled();
+    expect(socket.disconnect).not.toHaveBeenCalled();
+    expect(window.location.hash).toBe('#chat');
+    vi.useRealTimers();
+  });
+
+  it('retries later when the server turned the handshake down for another reason', () => {
+    vi.useFakeTimers();
+    const { socket, chatSocket, fire } = fakeSocket();
+    vi.spyOn(chatSocketModule, 'getChatSocket').mockReturnValue(chatSocket);
+    SocketService.connect(chatSocket);
+
+    fire('connect_error', new Error('server_error'));
+    expect(socket.connect).not.toHaveBeenCalled();
+    vi.runAllTimers();
+
+    expect(socket.connect).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+
+  it('does not reconnect a socket the user already left', () => {
+    vi.useFakeTimers();
+    const { socket, chatSocket, fire } = fakeSocket();
+    vi.spyOn(chatSocketModule, 'getChatSocket').mockReturnValue(null);
+    SocketService.connect(chatSocket);
+
+    fire('connect_error', new Error('server_error'));
+    vi.runAllTimers();
+
+    expect(socket.connect).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 });

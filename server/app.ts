@@ -1,17 +1,22 @@
 import path from 'node:path';
-import express, { type NextFunction, type Request, type Response } from 'express';
+import express, {
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response
+} from 'express';
 import { Jimp } from 'jimp';
 import mongoose from 'mongoose';
 import multer from 'multer';
 import { imageFilters, isImageFilterName } from './imageFilters.ts';
 import {
   createRateLimiter,
-  createSessionMiddleware,
   currentUserId,
   requireAuth,
   signIn,
   signOut,
-  type RateLimitOptions
+  type RateLimitOptions,
+  type SessionEnded
 } from './lib/auth.ts';
 import { HttpError } from './lib/httpError.ts';
 import { checkPassword, hashPassword } from './lib/password.ts';
@@ -25,13 +30,14 @@ export interface AppOptions {
   uploadsDir: string;
   /** Built client to serve (production only; Vite serves it in development). */
   clientDir?: string;
-  sessionSecret: string;
-  /** Send the session cookie over HTTPS only. */
-  secureCookie?: boolean;
+  /** Created once by the caller, so socket.io can share the same sessions. */
+  sessionMiddleware: RequestHandler;
   /** Express "trust proxy" setting, needed behind a reverse proxy for secure cookies and rate limits. */
   trustProxy?: boolean | number;
   /** Per-IP limit for login, registration and uploads by anonymous visitors (each counted apart). */
   authRateLimit?: RateLimitOptions;
+  /** Called after a logout or account deletion, so open chat sockets can be closed too. */
+  onSessionEnded?: (ended: SessionEnded) => void;
 }
 
 const DEFAULT_AUTH_RATE_LIMIT: RateLimitOptions = { limit: 20, windowMs: 15 * 60 * 1000 };
@@ -169,10 +175,10 @@ async function requireUnclaimedImage(
 export function createApp({
   uploadsDir,
   clientDir,
-  sessionSecret,
-  secureCookie = false,
+  sessionMiddleware,
   trustProxy,
-  authRateLimit = DEFAULT_AUTH_RATE_LIMIT
+  authRateLimit = DEFAULT_AUTH_RATE_LIMIT,
+  onSessionEnded
 }: AppOptions): express.Express {
   const app = express();
   if (trustProxy !== undefined) app.set('trust proxy', trustProxy);
@@ -182,7 +188,7 @@ export function createApp({
   const signUpLimiter = createRateLimiter(authRateLimit);
   const anonymousUploadLimiter = createRateLimiter(authRateLimit, { anonymousOnly: true });
 
-  api.use(createSessionMiddleware({ secret: sessionSecret, secureCookie }));
+  api.use(sessionMiddleware);
 
   async function deletePostCascade(postId: string): Promise<void> {
     const post = await Post.findByIdAndDelete(postId);
@@ -242,7 +248,9 @@ export function createApp({
   });
 
   api.post('/logout', async (req, res) => {
+    const sessionId = req.sessionID;
     await signOut(req, res);
+    onSessionEnded?.({ sessionId });
     res.json('Signed out');
   });
 
@@ -305,6 +313,8 @@ export function createApp({
     await Comment.updateMany({ likes: user._id }, { $pull: { likes: user._id } });
     await removeUpload(uploadsDir, user.foto);
     await signOut(req, res);
+    // Every session of the deleted account, not only this one
+    onSessionEnded?.({ userId: id });
 
     res.json('Delete');
   });

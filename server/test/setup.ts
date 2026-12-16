@@ -7,6 +7,12 @@ import type { Express } from 'express';
 import supertest, { type Agent } from 'supertest';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 import { createApp } from '../app.ts';
+import { createSessionMiddleware } from '../lib/auth.ts';
+
+/** Call after the in-memory MongoDB is connected: sessions are stored there. */
+export function testSession(secureCookie = false) {
+  return createSessionMiddleware({ secret: 'test-session-secret', secureCookie });
+}
 
 export interface TestApp {
   app: Express;
@@ -26,7 +32,7 @@ export function setupTestApp() {
     ctx.uploadsDir = await mkdtemp(path.join(tmpdir(), 'simple-app-uploads-'));
     ctx.app = createApp({
       uploadsDir: ctx.uploadsDir,
-      sessionSecret: 'test-session-secret',
+      sessionMiddleware: testSession(),
       // Tests log in far more often than a person would
       authRateLimit: { limit: 10_000, windowMs: 60_000 }
     });

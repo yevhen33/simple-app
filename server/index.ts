@@ -1,8 +1,9 @@
 import { createServer } from 'node:http';
 import { createApp } from './app.ts';
 import { config } from './config.ts';
+import { createSessionMiddleware } from './lib/auth.ts';
 import { connectDB } from './db.ts';
-import { attachSocket } from './socket.ts';
+import { attachSocket, endSockets } from './socket.ts';
 
 try {
   await connectDB(config.mongoUri);
@@ -12,15 +13,20 @@ try {
   process.exit(1);
 }
 
+const sessionMiddleware = createSessionMiddleware({
+  secret: config.sessionSecret,
+  secureCookie: config.secureCookie
+});
 const app = createApp({
   uploadsDir: config.uploadsDir,
   clientDir: config.isProduction ? config.clientDir : undefined,
-  sessionSecret: config.sessionSecret,
-  secureCookie: config.secureCookie,
+  sessionMiddleware,
+  // `io` is created below from this app's server; sign-outs only happen once it is listening
+  onSessionEnded: ended => endSockets(io, ended),
   trustProxy: config.trustProxy
 });
 const httpServer = createServer(app);
-attachSocket(httpServer);
+const io = attachSocket(httpServer, sessionMiddleware);
 
 httpServer.listen(config.port, () => {
   console.info(`Server running on http://localhost:${config.port}`);
