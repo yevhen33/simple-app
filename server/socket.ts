@@ -54,6 +54,11 @@ type SessionRequest = IncomingMessage & {
   _query?: Record<string, string | undefined>;
 };
 
+/** The one video-call room the client uses; any other name could reach internal rooms. */
+export const VIDEO_ROOM = '0909';
+/** PeerJS ids are generated as UUIDs; anything else is not a peer this app created. */
+const PEER_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
 const sessionRoom = (sessionId: string) => `session:${sessionId}`;
 const userRoom = (userId: string) => `user:${userId}`;
 
@@ -109,6 +114,8 @@ export function attachSocket(
 
   // userId -> number of open connections, so a second tab doesn't double-count a user
   const online = new Map<string, number>();
+  // peerId -> socket id that announced it, so nobody can announce or hang up someone else's video
+  const peerOwners = new Map<string, string>();
   const emitCount = () => io.emit('updateUsers', online.size);
 
   io.on('connection', socket => {
@@ -133,12 +140,24 @@ export function attachSocket(
       io.emit('chat message', { message: String(data?.message ?? ''), ...chatUser });
     });
 
+    let videoPeer: string | undefined;
+
     socket.on('join-room', (roomId, peerId) => {
-      socket.join(roomId);
-      socket.broadcast.to(roomId).emit('user-connected', peerId);
-      socket.on('disconnect', () => {
-        socket.broadcast.to(roomId).emit('user-disconnected', peerId);
-      });
+      if (videoPeer !== undefined) return; // one call per connection
+      if (roomId !== VIDEO_ROOM) return;
+      if (typeof peerId !== 'string' || !PEER_ID.test(peerId)) return;
+      if (peerOwners.has(peerId)) return;
+
+      videoPeer = peerId;
+      peerOwners.set(peerId, socket.id);
+      void socket.join(VIDEO_ROOM);
+      socket.broadcast.to(VIDEO_ROOM).emit('user-connected', peerId);
+    });
+
+    socket.on('disconnect', () => {
+      if (videoPeer === undefined) return;
+      peerOwners.delete(videoPeer);
+      socket.broadcast.to(VIDEO_ROOM).emit('user-disconnected', videoPeer);
     });
 
     socket.on('disconnect', () => {
