@@ -1,7 +1,19 @@
 import { timingSafeEqual } from 'node:crypto';
 import bcrypt from 'bcryptjs';
+import { HttpError } from './httpError.ts';
+import { LIMITS } from './limits.ts';
 
 const SALT_ROUNDS = 10;
+
+/** Rules for a password being set (sign-up, change); logins still accept older, shorter ones. */
+export function requireValidNewPassword(password: string): void {
+  if ([...password].length < LIMITS.passwordMinChars) {
+    throw new HttpError(400, `Password must be at least ${LIMITS.passwordMinChars} characters`);
+  }
+  if (Buffer.byteLength(password) > LIMITS.passwordMaxBytes) {
+    throw new HttpError(400, `Password must be at most ${LIMITS.passwordMaxBytes} bytes`);
+  }
+}
 
 export function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, SALT_ROUNDS);

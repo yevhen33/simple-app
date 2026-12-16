@@ -1,3 +1,4 @@
+import { LIMITS } from '../../../helper/variables.ts';
 export const registerContent = `
   <div class="form-foto">
     <div class="form-foto_title">Upload profile photo<br><span>(.jpg, .png, .webp)</span></div>
@@ -12,7 +13,7 @@ export const registerContent = `
   </div>
   <div class="form-input">
     <label for="name">Name:</label>
-    <input type="text" name="name" id="name" placeholder="Name*" data-validate="required, min">
+    <input type="text" name="name" id="name" placeholder="Name*" maxlength="${LIMITS.name}" data-validate="required, min">
     <div class="input-error">Incorrect filing</div>
   </div>
   <div class="form-input form-input_radio">
@@ -32,7 +33,7 @@ export const registerContent = `
   </div>
   <div class="form-input">
     <label for="password">Password:</label>
-    <input type="password" name="password" id="password" placeholder="min 7 characters*" autocomplete="new-password" data-validate="required, password">
+    <input type="password" name="password" id="password" placeholder="min 8 characters*" autocomplete="new-password" data-validate="required, password">
     <i class="eye" id="togglePassword"><img src="./img/eye.png" alt="Show password"/></i>
     <div class="input-error">Incorrect filing</div>
   </div>

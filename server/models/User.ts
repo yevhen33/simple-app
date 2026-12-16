@@ -1,11 +1,33 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
+import { EMAIL, GENDERS, LIMITS, isValidBirthDate } from '../lib/limits.ts';
 
 const userSchema = new Schema({
-  name: { type: String, required: true, maxlength: 100, trim: true },
-  login: { type: String, required: true, unique: true, trim: true, lowercase: true },
+  name: {
+    type: String,
+    required: true,
+    maxlength: [LIMITS.name, `Name must be at most ${LIMITS.name} characters`],
+    trim: true
+  },
+  login: {
+    type: String,
+    required: true,
+    unique: true,
+    trim: true,
+    lowercase: true,
+    match: [EMAIL, 'Login must be an email address']
+  },
   foto: { type: String, default: '' },
-  gender: { type: String, default: '' },
-  date: { type: String, default: '' },
+  gender: {
+    type: String,
+    default: '',
+    // Widened to string[] so the inferred type stays string; mongoose still checks the values
+    enum: { values: [...GENDERS] as string[], message: 'Gender must be male, female or empty' }
+  },
+  date: {
+    type: String,
+    default: '',
+    validate: { validator: isValidBirthDate, message: 'Date must be a past day as YYYY-MM-DD' }
+  },
   // Hashed with bcrypt; never returned unless explicitly selected
   password: { type: String, required: true, select: false },
   // Bumped on a password change; sessions signed in under an older value are refused

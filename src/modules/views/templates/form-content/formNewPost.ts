@@ -1,3 +1,4 @@
+import { LIMITS } from '../../../helper/variables.ts';
 export function postContent(): string {
   return `
     <div class="form-foto form-input">
@@ -9,12 +10,12 @@ export function postContent(): string {
     </div>
     <div class="form-input">
       <label for="titlePost">Title post:</label>
-      <textarea name="titlePost" id="titlePost" placeholder="Enter post title..."></textarea>
+      <textarea name="titlePost" id="titlePost" maxlength="${LIMITS.titlePost}" placeholder="Enter post title..."></textarea>
       <div class="input-error">Incorrect filing</div>
     </div>
     <div class="form-input">
       <label for="descriptionPost">Content post:</label>
-      <textarea name="descriptionPost" id="descriptionPost" placeholder="Content post..." class="big"></textarea>
+      <textarea name="descriptionPost" id="descriptionPost" maxlength="${LIMITS.descriptionPost}" placeholder="Content post..." class="big"></textarea>
       <div class="input-error">Incorrect filing</div>
     </div>
   `;

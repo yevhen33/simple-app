@@ -1,7 +1,12 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
+import { LIMITS } from '../lib/limits.ts';
 
 const commentSchema = new Schema({
-  content: { type: String, default: 'comment' },
+  content: {
+    type: String,
+    default: 'comment',
+    maxlength: [LIMITS.comment, `Comment must be at most ${LIMITS.comment} characters`]
+  },
   author: { ref: 'User', type: Schema.Types.ObjectId, required: true },
   post: { ref: 'Post', type: Schema.Types.ObjectId, required: true },
   created: { type: Date, default: Date.now },

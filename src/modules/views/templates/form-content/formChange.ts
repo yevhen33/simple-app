@@ -1,6 +1,6 @@
 import type { User } from '../../../../types.ts';
 import { escapeHtml } from '../../../helper/utils/escapeHtml.ts';
-import { NO_PHOTO } from '../../../helper/variables.ts';
+import { LIMITS, NO_PHOTO } from '../../../helper/variables.ts';
 
 export function changeContent(user: User): string {
   const img = escapeHtml(user.foto || NO_PHOTO);
@@ -13,7 +13,7 @@ export function changeContent(user: User): string {
     </div>
     <div class="form-input">
       <label for="name">Name:</label>
-      <input type="text" name="name" id="name" placeholder="Name" data-validate="required, min" value="${escapeHtml(user.name)}">
+      <input type="text" name="name" id="name" placeholder="Name" maxlength="${LIMITS.name}" data-validate="required, min" value="${escapeHtml(user.name)}">
       <div class="input-error">Incorrect filing</div>
     </div>
     <div class="form-input">

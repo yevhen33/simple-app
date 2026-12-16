@@ -7,7 +7,7 @@ export const loginContent = `
   </div>
   <div class="form-input">
     <label for="password">Password:</label>
-    <input type="password" name="password" id="password" placeholder="Password*" autocomplete="current-password" data-validate="required, password">
+    <input type="password" name="password" id="password" placeholder="Password*" autocomplete="current-password" data-validate="required">
     <i class="eye" id="togglePassword"><img src="./img/eye.png" alt="Show password"/></i>
     <div class="input-error">Incorrect filing</div>
   </div>`;

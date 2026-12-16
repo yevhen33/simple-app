@@ -23,7 +23,7 @@ import {
 } from './lib/auth.ts';
 import { HttpError } from './lib/httpError.ts';
 import { assertImageWithinLimits } from './lib/imageLimits.ts';
-import { checkPassword, hashPassword } from './lib/password.ts';
+import { checkPassword, hashPassword, requireValidNewPassword } from './lib/password.ts';
 import { createUploader, removeUpload, resolveUpload } from './lib/uploads.ts';
 import { Comment } from './models/Comment.ts';
 import { Post } from './models/Post.ts';
@@ -246,6 +246,8 @@ export function createApp({
     const login = requireString(body, 'login').trim().toLowerCase();
     if (await User.exists({ login }).collation(CASE_INSENSITIVE))
       throw new HttpError(409, 'User already exists');
+    const newPassword = requireString(body, 'password');
+    requireValidNewPassword(newPassword);
     await requireUsableUpload(uploadsDir, optionalString(body, 'foto'), null, {
       allowEmpty: true
     });
@@ -254,9 +256,9 @@ export function createApp({
       ...pickStrings(body, EDITABLE_USER_FIELDS),
       login,
       name: requireString(body, 'name'),
-      password: await hashPassword(requireString(body, 'password'))
+      password: await hashPassword(newPassword)
     });
-    const { password: _password, ...safeUser } = user.toObject();
+    const { password: _password, sessionVersion: _version, ...safeUser } = user.toObject();
     res.status(201).json(safeUser);
   });
 
@@ -274,8 +276,8 @@ export function createApp({
       return;
     }
     if (check.needsRehash) {
-      user.password = await hashPassword(password);
-      await user.save();
+      // updateOne, not save(): older accounts may hold values today's schema would refuse
+      await User.updateOne({ _id: user._id }, { password: await hashPassword(password) });
     }
     if (req.session.cookie.secure && !req.secure) {
       // The browser would never get the cookie and the login would loop silently
@@ -387,6 +389,7 @@ export function createApp({
     const password = optionalString(body, 'password');
     if (password) {
       // A stolen session must not be enough to take the account over for good
+      requireValidNewPassword(password);
       await requireCurrentPassword(id, optionalString(body, 'currentPassword'));
       update.password = await hashPassword(password);
     }
@@ -475,7 +478,7 @@ export function createApp({
     await requireUsableUpload(uploadsDir, update.imageSrc, currentUserId(req), {
       allowEmpty: false
     });
-    const previous = await Post.findByIdAndUpdate(own._id, update);
+    const previous = await Post.findByIdAndUpdate(own._id, update, { runValidators: true });
     if (!previous) throw new HttpError(404, 'Post not found');
     // Compare files, not strings: "uploads/x.png" and "x.png" are the same upload
     const newFile = update.imageSrc ? resolveUpload(uploadsDir, update.imageSrc) : null;
@@ -546,7 +549,7 @@ export function createApp({
     const comment = await Comment.findByIdAndUpdate(
       own._id,
       { content: requireString(body, 'content') },
-      { returnDocument: 'after' }
+      { returnDocument: 'after', runValidators: true }
     );
     if (!comment) throw new HttpError(404, 'Comment not found');
     res.json(comment);
