@@ -301,12 +301,15 @@ export function createApp({
   });
 
   // ---------- users ----------
+  // Other people's logins are their email addresses: only the public profile is shared
   api.get('/get-users-list', async (_req, res) => {
-    res.json(await User.find({}));
+    res.json(await User.find({}, USER_PREVIEW));
   });
 
   api.post('/get-user-id', upload.none(), async (req, res) => {
-    res.json((await User.findById(requireString(fields(req), '_id'))) ?? false);
+    const id = requireString(fields(req), '_id');
+    const select = id === currentUserId(req) ? {} : USER_PREVIEW;
+    res.json((await User.findById(id, select)) ?? false);
   });
 
   api.delete('/delete-user', upload.none(), async (req, res) => {

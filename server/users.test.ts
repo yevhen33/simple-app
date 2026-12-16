@@ -49,12 +49,28 @@ describe('users API', () => {
     expect(wrong.body).toBe(false);
   });
 
-  it('lists users without passwords', async () => {
-    const { agent } = await signUp(app);
+  it('lists only public profiles: no logins (emails), passwords or personal data', async () => {
+    const { agent } = await signUp(app, {
+      foto: 'user-ann.png',
+      gender: 'female',
+      date: '1990-01-01'
+    });
     const res = await agent.get('/api/get-users-list');
 
     expect(res.body).toHaveLength(1);
-    expect(res.body[0]).not.toHaveProperty('password');
+    expect(Object.keys(res.body[0]).sort()).toEqual(['_id', 'foto', 'name']);
+  });
+
+  it('returns the full profile only to its owner', async () => {
+    const ann = await signUp(app, { gender: 'female' });
+    const bob = await signUp(app, { login: 'bob@example.com', name: 'Bob' });
+
+    const own = await ann.agent.post('/api/get-user-id').field('_id', ann.user._id);
+    expect(own.body).toMatchObject({ login: 'ann@example.com', gender: 'female' });
+    expect(own.body).not.toHaveProperty('password');
+
+    const other = await bob.agent.post('/api/get-user-id').field('_id', ann.user._id);
+    expect(Object.keys(other.body).sort()).toEqual(['_id', 'foto', 'name']);
   });
 
   it('changes only editable fields and re-hashes a new password', async () => {
