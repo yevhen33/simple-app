@@ -5,7 +5,8 @@ import {
   type ChatSocket
 } from '../../../services/chat-service/chatSocket.ts';
 import { SocketService } from '../../../services/chat-service/socketService.ts';
-import { VideoService, type Peers } from '../../../services/chat-service/videoService.ts';
+import { startVideoCall } from '../../../services/chat-service/videoCall.ts';
+import { VideoService } from '../../../services/chat-service/videoService.ts';
 import { DataService } from '../../../services/dataService.ts';
 import { setPageLayout } from '../../../helper/utils/dom.ts';
 import { elementCreate } from '../../../helper/utils/elementCreate.ts';
@@ -21,38 +22,38 @@ class ChatView implements View {
 
   private videoChat(parent: HTMLElement, socket: ChatSocket): void {
     const myPeer = new Peer();
-    const peers: Peers = new Map();
     this.peer = myPeer;
 
-    const myVideo = document.createElement('video');
-    myVideo.muted = true;
-
-    navigator.mediaDevices
+    const localStream = navigator.mediaDevices
       .getUserMedia({ video: true, audio: true })
       .then(stream => {
         // The user may have left the page while the permission prompt was open
         if (this.peer !== myPeer) {
           stream.getTracks().forEach(track => track.stop());
-          return;
+          return null;
         }
         this.stream = stream;
+        const myVideo = document.createElement('video');
+        myVideo.muted = true;
         VideoService.addVideoStream(parent, myVideo, stream);
-        myPeer.on('call', call => {
-          call.answer(stream);
-          const video = document.createElement('video');
-          call.on('stream', userStream => VideoService.addVideoStream(parent, video, userStream));
-        });
-        SocketService.connectNewStream(parent, peers, myPeer, stream, socket);
+        return stream;
       })
       .catch((err: unknown) => {
         console.warn('Camera or microphone is unavailable', err);
         parent.append(
           elementCreate({ elem: 'div', class: 'video-id', text: "Sorry, video doesn't work" })
         );
+        return null;
       });
 
-    SocketService.disconnectStream(peers, socket);
-    myPeer.on('open', peerId => socket.emit('join-room', ROOM_ID, peerId));
+    startVideoCall({
+      peer: myPeer,
+      socket,
+      localStream,
+      parent,
+      roomId: ROOM_ID,
+      peers: new Map()
+    });
   }
 
   render(): HTMLElement {
