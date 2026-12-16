@@ -21,6 +21,8 @@ const sessionMiddleware = createSessionMiddleware({
   secret: config.sessionSecret,
   secureCookie: config.secureCookie
 });
+// Created first: the video signalling server attaches to it inside createApp
+const httpServer = createServer();
 const app = createApp({
   uploadsDir: config.uploadsDir,
   clientDir: config.isProduction ? config.clientDir : undefined,
@@ -28,9 +30,11 @@ const app = createApp({
   // `io` is created below from this app's server; sign-outs only happen once it is listening
   onSessionEnded: ended => endSockets(io, ended),
   trustProxy: config.trustProxy,
-  hsts: config.isProduction && config.secureCookie
+  hsts: config.isProduction && config.secureCookie,
+  httpServer,
+  ice: config.ice
 });
-const httpServer = createServer(app);
+httpServer.on('request', app);
 const io = attachSocket(httpServer, sessionMiddleware);
 
 const stopCleanup = scheduleOrphanCleanup(config.uploadsDir);

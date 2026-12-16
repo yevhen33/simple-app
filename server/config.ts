@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { IceConfig } from './lib/iceServers.ts';
 
 const rootDir = path.resolve(import.meta.dirname, '..');
 const isProduction = process.env.NODE_ENV === 'production';
@@ -29,6 +30,26 @@ function trustProxy(): number | undefined {
   return hops;
 }
 
+function list(raw: string | undefined): string[] {
+  return (raw ?? '')
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean);
+}
+
+/** STUN/TURN for video calls; without TURN, calls fail behind symmetric NAT. */
+function ice(): IceConfig {
+  const stun = process.env.STUN_URLS;
+  return {
+    // A public STUN server unless STUN_URLS is set (an empty value turns STUN off)
+    stunUrls: stun === undefined ? ['stun:stun.l.google.com:19302'] : list(stun),
+    turnUrls: list(process.env.TURN_URLS),
+    turnSecret: process.env.TURN_SECRET || undefined,
+    turnUsername: process.env.TURN_USERNAME || undefined,
+    turnCredential: process.env.TURN_CREDENTIAL || undefined
+  };
+}
+
 export const config = {
   port: Number(process.env.PORT ?? 5000),
   mongoUri: process.env.MONGODB_URI ?? 'mongodb://localhost:27017/myapp',
@@ -37,5 +58,6 @@ export const config = {
   isProduction,
   sessionSecret: sessionSecret(),
   secureCookie: secureCookie(),
-  trustProxy: trustProxy()
+  trustProxy: trustProxy(),
+  ice: ice()
 };

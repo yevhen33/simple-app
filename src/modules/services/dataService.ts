@@ -203,6 +203,8 @@ export const DataService = {
   /** Ends the server session; local state is cleared separately by `clearSession`. */
   signOut: () => sendRequest<string>('/logout', 'POST'),
   /** Public profiles only: name and photo. */
+  /** STUN/TURN servers for video calls; TURN credentials are short-lived and per user. */
+  getIceServers: () => sendRequest<RTCIceServer[]>('/ice-servers', 'GET'),
   /** Everyone but the signed-in user, one page at a time. */
   getUsersList: (page = 1) =>
     sendRequest<UserPreview[]>(`/get-users-list?page=${page}&limit=${LIST_PAGE_SIZE}`, 'GET'),

@@ -10,7 +10,8 @@ export default defineConfig({
       '/api': API_SERVER,
       // Uploaded images are stored as bare file names and served from the site root
       '^/user-[^/]+$': API_SERVER,
-      '/socket.io': { target: API_SERVER, ws: true }
+      '/socket.io': { target: API_SERVER, ws: true },
+      '/peerjs': { target: API_SERVER, ws: true }
     }
   },
   build: { outDir: 'dist' },
