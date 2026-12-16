@@ -51,6 +51,16 @@ describe('submitForms', () => {
     expect(submitForms(short)).toBe(false);
   });
 
+  it('takes new passwords from 8 characters up to 72 bytes', () => {
+    const check = (value: string) =>
+      submitForms(form(field(`id="password" data-validate="password" value="${value}"`)));
+    expect(check('seven77')).toBe(false);
+    expect(check('eight888')).toBe(true);
+    expect(check('x'.repeat(72))).toBe(true);
+    // 37 Cyrillic letters: 37 characters, 74 bytes
+    expect(check('я'.repeat(37))).toBe(false);
+  });
+
   it('requires the current password only when a new one is set', () => {
     const current = (value: string) =>
       field(`id="currentPassword" data-validate="currentPassword" value="${value}"`);

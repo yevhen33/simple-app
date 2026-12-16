@@ -5,6 +5,9 @@ import { PostService } from '../../services/post-service/postService.ts';
 import { allUsersPage } from './allUsersPage.ts';
 import { changeUser } from './changeUserPage.ts';
 import { feedPosts } from './feedPostsPage.ts';
+import { formComment } from './form-content/formComment.ts';
+import { loginContent } from './form-content/formLogin.ts';
+import { postContent } from './form-content/formNewPost.ts';
 import { getPageItemsForTest } from './paginationTestHelper.ts';
 
 const XSS = '<img src=x onerror="window.__pwned = true">';
@@ -100,5 +103,21 @@ describe('changeUser page', () => {
     });
     const page = await changeUser('u1', DataService);
     expect(page.querySelector('form#user-change')).not.toBeNull();
+  });
+});
+
+describe('form limits', () => {
+  it('lets older, shorter passwords through the login form', () => {
+    const form = document.createElement('form');
+    form.innerHTML = loginContent;
+    expect(form.querySelector('#password')?.getAttribute('data-validate')).toBe('required');
+  });
+
+  it('caps text fields at the server limits', () => {
+    const form = document.createElement('form');
+    form.innerHTML = postContent() + formComment();
+    expect(form.querySelector('#titlePost')?.getAttribute('maxlength')).toBe('100');
+    expect(form.querySelector('#descriptionPost')?.getAttribute('maxlength')).toBe('2000');
+    expect(form.querySelector('[name="content"]')?.getAttribute('maxlength')).toBe('1000');
   });
 });

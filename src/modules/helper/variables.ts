@@ -1,6 +1,20 @@
 export const MAX_IMAGE_BYTES = 1024 * 1024;
 
 export type FieldValue = string | File | undefined;
+
+/** Mirrors server/lib/limits.ts: the server refuses anything beyond these. */
+export const LIMITS = {
+  name: 100,
+  titlePost: 100,
+  descriptionPost: 2000,
+  comment: 1000,
+  passwordMinChars: 8,
+  passwordMaxBytes: 72
+} as const;
+
+const isNewPassword = (text: string): boolean =>
+  [...text].length >= LIMITS.passwordMinChars &&
+  new TextEncoder().encode(text).length <= LIMITS.passwordMaxBytes;
 type Validator = (value: FieldValue, form: HTMLFormElement) => boolean;
 
 const asText = (value: FieldValue): string => (typeof value === 'string' ? value : '');
@@ -9,8 +23,8 @@ export const VALIDATOR = {
   required: value => asText(value).length !== 0,
   min: value => asText(value).length > 1,
   email: value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(asText(value)),
-  password: value => asText(value).length > 6,
-  optionalPassword: value => asText(value).length === 0 || asText(value).length > 6,
+  password: value => isNewPassword(asText(value)),
+  optionalPassword: value => asText(value).length === 0 || isNewPassword(asText(value)),
   // Needed only to set a new password
   currentPassword: (value, form) =>
     asText(value).length !== 0 ||
@@ -52,8 +66,8 @@ export const ERRORINPUT: Record<ValidatorName, string> = {
   required: 'This field is required',
   min: 'Minimum number of characters 2',
   email: 'Email is not true',
-  password: 'Minimum number of characters 7',
-  optionalPassword: 'Minimum number of characters 7',
+  password: 'From 8 characters up to 72 bytes',
+  optionalPassword: 'From 8 characters up to 72 bytes',
   currentPassword: 'Enter your current password to set a new one',
   confirm: 'Not identical to password',
   maxSize: 'Add an image less than 1Mb',

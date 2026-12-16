@@ -39,6 +39,17 @@ describe('accounts created before password hashing', () => {
     expect((await login('old@example.com', 'secret123')).body).toMatchObject({ name: 'Old Timer' });
   });
 
+  it("can log in even when old profile fields break today's rules", async () => {
+    const id = await insertLegacyUser('old2@example.com', 'short');
+    await User.collection.updateOne({ _id: id }, { $set: { gender: 'other', date: '12.03.1990' } });
+
+    const res = await login('old2@example.com', 'short');
+
+    expect(res.body).toMatchObject({ login: 'old2@example.com' });
+    const stored = await User.collection.findOne({ _id: id });
+    expect(stored?.password).toMatch(/^\$2[aby]\$/);
+  });
+
   it('rejects a wrong plain-text password without rehashing', async () => {
     const id = await insertLegacyUser('old@example.com', 'secret123');
 
