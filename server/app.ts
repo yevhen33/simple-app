@@ -4,6 +4,15 @@ import { Jimp } from 'jimp';
 import mongoose from 'mongoose';
 import multer from 'multer';
 import { imageFilters, isImageFilterName } from './imageFilters.ts';
+import {
+  createRateLimiter,
+  createSessionMiddleware,
+  currentUserId,
+  requireAuth,
+  signIn,
+  signOut,
+  type RateLimitOptions
+} from './lib/auth.ts';
 import { HttpError } from './lib/httpError.ts';
 import { checkPassword, hashPassword } from './lib/password.ts';
 import { createUploader, removeUpload, resolveUpload } from './lib/uploads.ts';
@@ -16,7 +25,16 @@ export interface AppOptions {
   uploadsDir: string;
   /** Built client to serve (production only; Vite serves it in development). */
   clientDir?: string;
+  sessionSecret: string;
+  /** Send the session cookie over HTTPS only. */
+  secureCookie?: boolean;
+  /** Express "trust proxy" setting, needed behind a reverse proxy for secure cookies and rate limits. */
+  trustProxy?: boolean | number;
+  /** Per-IP limit for login, registration and uploads by anonymous visitors (each counted apart). */
+  authRateLimit?: RateLimitOptions;
 }
+
+const DEFAULT_AUTH_RATE_LIMIT: RateLimitOptions = { limit: 20, windowMs: 15 * 60 * 1000 };
 
 type Fields = Record<string, unknown>;
 
@@ -90,10 +108,23 @@ function isDuplicateKeyError(err: unknown): boolean {
   return typeof err === 'object' && err !== null && 'code' in err && err.code === 11000;
 }
 
-export function createApp({ uploadsDir, clientDir }: AppOptions): express.Express {
+export function createApp({
+  uploadsDir,
+  clientDir,
+  sessionSecret,
+  secureCookie = false,
+  trustProxy,
+  authRateLimit = DEFAULT_AUTH_RATE_LIMIT
+}: AppOptions): express.Express {
   const app = express();
+  if (trustProxy !== undefined) app.set('trust proxy', trustProxy);
   const upload = createUploader(uploadsDir);
   const api = express.Router();
+  const loginLimiter = createRateLimiter(authRateLimit);
+  const signUpLimiter = createRateLimiter(authRateLimit);
+  const anonymousUploadLimiter = createRateLimiter(authRateLimit, { anonymousOnly: true });
+
+  api.use(createSessionMiddleware({ secret: sessionSecret, secureCookie }));
 
   async function deletePostCascade(postId: string): Promise<void> {
     const post = await Post.findByIdAndDelete(postId);
@@ -102,12 +133,69 @@ export function createApp({ uploadsDir, clientDir }: AppOptions): express.Expres
     await removeUpload(uploadsDir, post.imageSrc);
   }
 
-  // ---------- images ----------
-  api.post('/upload-img', upload.single('foto'), (req, res) => {
+  // ---------- public: sign-up, login, logout ----------
+  api.post('/new-user', signUpLimiter, upload.none(), async (req, res) => {
+    const body = fields(req);
+    const login = requireString(body, 'login').trim().toLowerCase();
+    if (await User.exists({ login }).collation(CASE_INSENSITIVE))
+      throw new HttpError(409, 'User already exists');
+
+    const user = await User.create({
+      ...pickStrings(body, EDITABLE_USER_FIELDS),
+      login,
+      name: requireString(body, 'name'),
+      password: await hashPassword(requireString(body, 'password'))
+    });
+    const { password: _password, ...safeUser } = user.toObject();
+    res.status(201).json(safeUser);
+  });
+
+  api.post('/get-user', loginLimiter, upload.none(), async (req, res) => {
+    const body = fields(req);
+    const login = requireString(body, 'login').trim().toLowerCase();
+    const password = requireString(body, 'password');
+
+    const user = await User.findOne({ login }).collation(CASE_INSENSITIVE).select('+password');
+    const check = user ? await checkPassword(password, user.password) : null;
+    if (!user || !check?.ok) {
+      res.json(false);
+      return;
+    }
+    if (check.needsRehash) {
+      user.password = await hashPassword(password);
+      await user.save();
+    }
+    if (req.session.cookie.secure && !req.secure) {
+      // The browser would never get the cookie and the login would loop silently
+      throw new Error(
+        'Secure session cookie on a non-HTTPS request: set TRUST_PROXY or SECURE_COOKIE'
+      );
+    }
+    await signIn(req, user._id.toString());
+    const { password: _password, ...safeUser } = user.toObject();
+    res.json(safeUser);
+  });
+
+  // Registration uploads the photo before the account exists, so this stays public
+  api.post('/upload-img', anonymousUploadLimiter, upload.single('foto'), (req, res) => {
     if (!req.file) throw new HttpError(400, 'No image uploaded');
     res.json(req.file.filename);
   });
 
+  api.post('/logout', async (req, res) => {
+    await signOut(req, res);
+    res.json('Signed out');
+  });
+
+  api.use(requireAuth);
+
+  api.get('/me', async (req, res) => {
+    const user = await User.findById(currentUserId(req));
+    if (!user) throw new HttpError(401, 'Not signed in');
+    res.json(user);
+  });
+
+  // ---------- images ----------
   api.delete('/delete-img', upload.none(), async (req, res) => {
     const removed = await removeUpload(uploadsDir, fields(req).img);
     if (!removed) throw new HttpError(404, 'Image not found');
@@ -133,43 +221,8 @@ export function createApp({ uploadsDir, clientDir }: AppOptions): express.Expres
     res.json(await User.find({}));
   });
 
-  api.post('/get-user', upload.none(), async (req, res) => {
-    const body = fields(req);
-    const login = requireString(body, 'login').trim().toLowerCase();
-    const password = requireString(body, 'password');
-
-    const user = await User.findOne({ login }).collation(CASE_INSENSITIVE).select('+password');
-    const check = user ? await checkPassword(password, user.password) : null;
-    if (!user || !check?.ok) {
-      res.json(false);
-      return;
-    }
-    if (check.needsRehash) {
-      user.password = await hashPassword(password);
-      await user.save();
-    }
-    const { password: _password, ...safeUser } = user.toObject();
-    res.json(safeUser);
-  });
-
   api.post('/get-user-id', upload.none(), async (req, res) => {
     res.json((await User.findById(requireString(fields(req), '_id'))) ?? false);
-  });
-
-  api.post('/new-user', upload.none(), async (req, res) => {
-    const body = fields(req);
-    const login = requireString(body, 'login').trim().toLowerCase();
-    if (await User.exists({ login }).collation(CASE_INSENSITIVE))
-      throw new HttpError(409, 'User already exists');
-
-    const user = await User.create({
-      ...pickStrings(body, EDITABLE_USER_FIELDS),
-      login,
-      name: requireString(body, 'name'),
-      password: await hashPassword(requireString(body, 'password'))
-    });
-    const { password: _password, ...safeUser } = user.toObject();
-    res.status(201).json(safeUser);
   });
 
   api.delete('/delete-user', upload.none(), async (req, res) => {
@@ -211,7 +264,7 @@ export function createApp({ uploadsDir, clientDir }: AppOptions): express.Expres
     const post = await Post.create({
       ...pickStrings(body, EDITABLE_POST_FIELDS),
       imageSrc: requireString(body, 'imageSrc'),
-      user: requireString(body, 'user')
+      user: currentUserId(req)
     });
     res.status(201).json(await post.populate(populateUser('user')));
   });
@@ -273,11 +326,14 @@ export function createApp({ uploadsDir, clientDir }: AppOptions): express.Expres
 
   api.post('/update-likes', upload.none(), async (req, res) => {
     const body = fields(req);
-    const post = await Post.findByIdAndUpdate(
-      requireString(body, '_id'),
-      { likes: parseIdList(body.likes) },
-      { returnDocument: 'after' }
-    );
+    const user = currentUserId(req);
+    // The client sends the list it wants; only the acting user's own like is applied from it
+    const update = parseIdList(body.likes).includes(user)
+      ? { $addToSet: { likes: user } }
+      : { $pull: { likes: user } };
+    const post = await Post.findByIdAndUpdate(requireString(body, '_id'), update, {
+      returnDocument: 'after'
+    });
     if (!post) throw new HttpError(404, 'Post not found');
     res.json(post);
   });
@@ -298,7 +354,7 @@ export function createApp({ uploadsDir, clientDir }: AppOptions): express.Expres
     const body = fields(req);
     const comment = await Comment.create({
       content: requireString(body, 'content'),
-      author: requireString(body, 'author'),
+      author: currentUserId(req),
       post: requireString(body, 'post'),
       commentID: optionalString(body, 'commentID')
     });
@@ -337,7 +393,7 @@ export function createApp({ uploadsDir, clientDir }: AppOptions): express.Expres
 
   api.post('/update-comment-likes', upload.none(), async (req, res) => {
     const body = fields(req);
-    const user = requireString(body, 'user');
+    const user = currentUserId(req);
     // flag is "true" when the user already liked the comment and is taking it back
     const update =
       body.flag === 'true' ? { $pull: { likes: user } } : { $addToSet: { likes: user } };

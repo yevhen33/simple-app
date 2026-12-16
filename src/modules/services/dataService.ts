@@ -112,6 +112,11 @@ async function sendRequest<T>(path: string, method: Method, body?: RequestBody):
 
   const response = await fetch(`/api${path}`, init);
   const data: unknown = await response.json().catch(() => null);
+  if (response.status === 401) {
+    // The server session is gone (logged out elsewhere, expired, account deleted)
+    DataService.clearSession();
+    window.location.hash = '#login';
+  }
   if (!response.ok) {
     const message =
       typeof data === 'object' && data !== null && 'error' in data
@@ -158,6 +163,8 @@ export const DataService = {
   },
 
   // ---------- users ----------
+  /** Ends the server session; local state is cleared separately by `clearSession`. */
+  signOut: () => sendRequest<string>('/logout', 'POST'),
   getUsersList: () => sendRequest<User[]>('/get-users-list', 'GET'),
   findUser: (params: { login: string; password: string }) =>
     sendRequest<User | false>('/get-user', 'POST', params),

@@ -45,6 +45,28 @@ describe('sendRequest', () => {
   });
 });
 
+describe('signed-out handling', () => {
+  it('on 401 clears the stored user and goes to the login page', async () => {
+    DataService.installCurrentUser({ _id: '1', login: 'a@b.c', name: 'Ann', foto: '' });
+    window.location.hash = '#feed';
+    mockFetch(401, { error: 'Not signed in' });
+
+    const error = await DataService.getAllPosts().catch((err: unknown) => err);
+
+    expect(error).toMatchObject({ status: 401 });
+    expect(DataService.getCurrent()).toBeNull();
+    expect(window.location.hash).toBe('#login');
+  });
+
+  it('keeps the stored user on other errors', async () => {
+    DataService.installCurrentUser({ _id: '1', login: 'a@b.c', name: 'Ann', foto: '' });
+    mockFetch(403, { error: 'Forbidden' });
+
+    await DataService.getAllPosts().catch(() => undefined);
+    expect(DataService.getCurrent()?.name).toBe('Ann');
+  });
+});
+
 describe('local state', () => {
   it('stores and clears the session', () => {
     DataService.installCurrentUser({ _id: '1', login: 'a@b.c', name: 'Ann', foto: '' });

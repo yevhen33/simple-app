@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { User } from './models/User.ts';
-import { registerUser, setupTestApp } from './test/setup.ts';
+import { registerUser, setupTestApp, signUp } from './test/setup.ts';
 
 const app = setupTestApp();
 
@@ -50,16 +50,16 @@ describe('users API', () => {
   });
 
   it('lists users without passwords', async () => {
-    await registerUser(app.request);
-    const res = await app.request.get('/api/get-users-list');
+    const { agent } = await signUp(app);
+    const res = await agent.get('/api/get-users-list');
 
     expect(res.body).toHaveLength(1);
     expect(res.body[0]).not.toHaveProperty('password');
   });
 
   it('changes only editable fields and re-hashes a new password', async () => {
-    const user = await registerUser(app.request);
-    const res = await app.request
+    const { user, agent } = await signUp(app);
+    const res = await agent
       .post('/api/change-user')
       .field('_id', user._id)
       .field('name', 'Annie')
@@ -76,8 +76,8 @@ describe('users API', () => {
   });
 
   it('keeps the password when the change form leaves it empty', async () => {
-    const user = await registerUser(app.request);
-    await app.request.post('/api/change-user').field('_id', user._id).field('name', 'Annie');
+    const { user, agent } = await signUp(app);
+    await agent.post('/api/change-user').field('_id', user._id).field('name', 'Annie');
 
     const login = await app.request
       .post('/api/get-user')
@@ -87,7 +87,8 @@ describe('users API', () => {
   });
 
   it('answers 400 for malformed ids instead of crashing', async () => {
-    const res = await app.request.post('/api/get-user-id').field('_id', 'not-an-id');
+    const { agent } = await signUp(app);
+    const res = await agent.post('/api/get-user-id').field('_id', 'not-an-id');
     expect(res.status).toBe(400);
   });
 });

@@ -1,0 +1,97 @@
+import { MongoStore } from 'connect-mongo';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import session from 'express-session';
+import mongoose from 'mongoose';
+import { User } from '../models/User.ts';
+import { HttpError } from './httpError.ts';
+
+declare module 'express-session' {
+  interface SessionData {
+    userId: string;
+  }
+}
+
+export const SESSION_COOKIE = 'sid';
+const SESSION_TTL_SECONDS = 14 * 24 * 60 * 60;
+
+export interface SessionOptions {
+  secret: string;
+  /** Send the cookie over HTTPS only; on in production. */
+  secureCookie: boolean;
+}
+
+export interface RateLimitOptions {
+  limit: number;
+  windowMs: number;
+}
+
+/** Sessions live in MongoDB, so logging out or deleting a user revokes them at once. */
+export function createSessionMiddleware({ secret, secureCookie }: SessionOptions): RequestHandler {
+  return session({
+    name: SESSION_COOKIE,
+    secret,
+    resave: false,
+    saveUninitialized: false,
+    store: MongoStore.create({
+      client: mongoose.connection.getClient(),
+      ttl: SESSION_TTL_SECONDS
+    }),
+    cookie: {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: secureCookie,
+      maxAge: SESSION_TTL_SECONDS * 1000
+    }
+  });
+}
+
+export function createRateLimiter(
+  { limit, windowMs }: RateLimitOptions,
+  { anonymousOnly = false }: { anonymousOnly?: boolean } = {}
+): RequestHandler {
+  return rateLimit({
+    limit,
+    windowMs,
+    skip: req => anonymousOnly && Boolean(req.session.userId),
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler: (_req, _res, next) => next(new HttpError(429, 'Too many attempts, try again later'))
+  });
+}
+
+/** Starts a fresh session for the user; a new id prevents session fixation. */
+export async function signIn(req: Request, userId: string): Promise<void> {
+  await new Promise<void>((resolve, reject) =>
+    req.session.regenerate(err => (err ? reject(err) : resolve()))
+  );
+  req.session.userId = userId;
+  await new Promise<void>((resolve, reject) =>
+    req.session.save(err => (err ? reject(err) : resolve()))
+  );
+}
+
+export async function signOut(req: Request, res: Response): Promise<void> {
+  await new Promise<void>((resolve, reject) =>
+    req.session.destroy(err => (err ? reject(err) : resolve()))
+  );
+  res.clearCookie(SESSION_COOKIE);
+}
+
+/** The signed-in user's id; only valid on routes behind `requireAuth`. */
+export function currentUserId(req: Request): string {
+  const userId = req.session.userId;
+  if (!userId) throw new HttpError(401, 'Not signed in');
+  return userId;
+}
+
+export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const userId = req.session.userId;
+  if (!userId) throw new HttpError(401, 'Not signed in');
+  if (!(await User.exists({ _id: userId }))) {
+    // The account was deleted while this session was still alive
+    await signOut(req, res);
+    throw new HttpError(401, 'Not signed in');
+  }
+  next();
+}

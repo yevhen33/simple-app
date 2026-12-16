@@ -9,7 +9,7 @@ export async function userDelete(button: HTMLElement, redirectHash: string): Pro
   button.closest('.user')?.remove();
 
   if (id === DataService.getCurrent()?._id) {
-    logout();
+    await logout();
   } else {
     window.location.hash = redirectHash;
   }
