@@ -11,6 +11,7 @@ import { isImageFilterName } from './imageFilters.ts';
 import { applyFilterInWorker } from './lib/applyFilter.ts';
 import {
   createRateLimiter,
+  createUserRateLimiter,
   currentUserId,
   requireAuth,
   signIn,
@@ -37,11 +38,14 @@ export interface AppOptions {
   trustProxy?: boolean | number;
   /** Per-IP limit for login, registration and uploads by anonymous visitors (each counted apart). */
   authRateLimit?: RateLimitOptions;
+  /** Per-user limit for uploads by signed-in users. */
+  userUploadRateLimit?: RateLimitOptions;
   /** Called after a logout or account deletion, so open chat sockets can be closed too. */
   onSessionEnded?: (ended: SessionEnded) => void;
 }
 
 const DEFAULT_AUTH_RATE_LIMIT: RateLimitOptions = { limit: 20, windowMs: 15 * 60 * 1000 };
+const DEFAULT_USER_UPLOAD_RATE_LIMIT: RateLimitOptions = { limit: 30, windowMs: 60 * 60 * 1000 };
 
 type Fields = Record<string, unknown>;
 
@@ -191,6 +195,7 @@ export function createApp({
   sessionMiddleware,
   trustProxy,
   authRateLimit = DEFAULT_AUTH_RATE_LIMIT,
+  userUploadRateLimit = DEFAULT_USER_UPLOAD_RATE_LIMIT,
   onSessionEnded
 }: AppOptions): express.Express {
   const app = express();
@@ -200,6 +205,7 @@ export function createApp({
   const loginLimiter = createRateLimiter(authRateLimit);
   const signUpLimiter = createRateLimiter(authRateLimit);
   const anonymousUploadLimiter = createRateLimiter(authRateLimit, { anonymousOnly: true });
+  const userUploadLimiter = createUserRateLimiter(userUploadRateLimit);
 
   api.use(sessionMiddleware);
 
@@ -255,16 +261,22 @@ export function createApp({
   });
 
   // Registration uploads the photo before the account exists, so this stays public
-  api.post('/upload-img', anonymousUploadLimiter, upload.single('foto'), async (req, res) => {
-    if (!req.file) throw new HttpError(400, 'No image uploaded');
-    try {
-      await assertImageWithinLimits(req.file.path);
-    } catch (error) {
-      await removeUpload(uploadsDir, req.file.filename);
-      throw error;
+  api.post(
+    '/upload-img',
+    anonymousUploadLimiter,
+    userUploadLimiter,
+    upload.single('foto'),
+    async (req, res) => {
+      if (!req.file) throw new HttpError(400, 'No image uploaded');
+      try {
+        await assertImageWithinLimits(req.file.path);
+      } catch (error) {
+        await removeUpload(uploadsDir, req.file.filename);
+        throw error;
+      }
+      res.json(req.file.filename);
     }
-    res.json(req.file.filename);
-  });
+  );
 
   api.post('/logout', async (req, res) => {
     const sessionId = req.sessionID;
