@@ -187,7 +187,8 @@ describe('images: only your own', () => {
     const photo = await writePng(ANN_PHOTO);
 
     const shouted = await bob.post('/api/new-post').field('imageSrc', ANN_PHOTO.toUpperCase());
-    expect(shouted.status).toBe(403);
+    // Case-insensitive file systems find Ann's file (403: hers); case-sensitive ones find none (400)
+    expect([400, 403]).toContain(shouted.status);
     const unicode = await bob.post('/api/new-post').field('imageSrc', 'user-\u0430nn.png');
     expect(unicode.status).toBe(400);
 
