@@ -15,6 +15,11 @@ const commentSchema = new Schema({
   commentID: { type: String }
 });
 
+// A post's comments, a comment's replies, and an author's comments on account deletion
+commentSchema.index({ post: 1, created: 1 });
+commentSchema.index({ commentID: 1 });
+commentSchema.index({ author: 1 });
+
 export type CommentData = InferSchemaType<typeof commentSchema>;
 
 export const Comment = model('Comment', commentSchema);

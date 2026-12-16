@@ -24,7 +24,12 @@ import {
 import { HttpError } from './lib/httpError.ts';
 import { assertImageWithinLimits } from './lib/imageLimits.ts';
 import { securityHeaders } from './lib/securityHeaders.ts';
-import { checkPassword, hashPassword, requireValidNewPassword } from './lib/password.ts';
+import {
+  checkLogin,
+  checkPassword,
+  hashPassword,
+  requireValidNewPassword
+} from './lib/password.ts';
 import { createUploader, removeUpload, resolveUpload } from './lib/uploads.ts';
 import { Comment } from './models/Comment.ts';
 import { Post } from './models/Post.ts';
@@ -299,8 +304,8 @@ export function createApp({
     const user = await User.findOne({ login })
       .collation(CASE_INSENSITIVE)
       .select('+password +sessionVersion');
-    const check = user ? await checkPassword(password, user.password) : null;
-    if (!user || !check?.ok) {
+    const check = await checkLogin(password, user?.password);
+    if (!user || !check.ok) {
       res.json(false);
       return;
     }
@@ -328,7 +333,7 @@ export function createApp({
     async (req, res) => {
       if (!req.file) throw new HttpError(400, 'No image uploaded');
       try {
-        await assertImageWithinLimits(req.file.path);
+        await assertImageWithinLimits(req.file.path, req.file.mimetype);
       } catch (error) {
         await removeUpload(uploadsDir, req.file.filename);
         throw error;
@@ -358,8 +363,14 @@ export function createApp({
     const filePath = resolveUpload(uploadsDir, img);
     if (!filePath) throw new HttpError(404, 'Image not found');
     await requireOwnImage(req, filePath);
-    const removed = await removeUpload(uploadsDir, img);
-    if (!removed) throw new HttpError(404, 'Image not found');
+    const stored = { $in: storedNames(filePath) };
+    const userId = currentUserId(req);
+    // A post must have an image: removing it would leave the post pointing at nothing
+    if (await Post.exists({ user: userId, imageSrc: stored }).collation(CASE_INSENSITIVE)) {
+      throw new HttpError(409, 'This image belongs to a post: delete or edit the post instead');
+    }
+    await removeUpload(uploadsDir, img);
+    await User.updateOne({ _id: userId, foto: stored }, { foto: '' }).collation(CASE_INSENSITIVE);
     res.json('Image deleted');
   });
 
@@ -396,18 +407,21 @@ export function createApp({
   api.delete('/delete-user', upload.none(), async (req, res) => {
     const id = requireString(fields(req), '_id');
     requireSelf(req, id);
-    const user = await User.findByIdAndDelete(id);
+    const user = await User.findById(id);
     if (!user) throw new HttpError(404, 'User not found');
 
+    // No transactions on a standalone MongoDB: every step is safe to repeat, and the
+    // account goes last, so after a crash the same request finishes the job
     const posts = await Post.find({ user: user._id });
     for (const post of posts) await deletePostCascade(post._id.toString());
 
-    const ownComments = await Comment.find({ author: user._id, commentID: { $exists: false } });
+    const ownComments = await Comment.find({ author: user._id, commentID: { $in: [null, ''] } });
     await Comment.deleteMany({ commentID: { $in: ownComments.map(c => c._id.toString()) } });
     await Comment.deleteMany({ author: user._id });
     await Post.updateMany({ likes: user._id }, { $pull: { likes: user._id } });
     await Comment.updateMany({ likes: user._id }, { $pull: { likes: user._id } });
     await removeUpload(uploadsDir, user.foto);
+    await User.deleteOne({ _id: user._id });
     await signOut(req, res);
     // Every session of the deleted account, not only this one
     onSessionEnded?.({ userId: id });

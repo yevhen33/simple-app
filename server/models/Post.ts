@@ -21,6 +21,10 @@ const postSchema = new Schema({
   likes: [{ ref: 'User', type: Schema.Types.ObjectId }]
 });
 
+// Feeds sort by date; "my posts" and account deletion look posts up by author
+postSchema.index({ created: -1 });
+postSchema.index({ user: 1, created: -1 });
+
 export type PostData = InferSchemaType<typeof postSchema>;
 
 export const Post = model('Post', postSchema);
