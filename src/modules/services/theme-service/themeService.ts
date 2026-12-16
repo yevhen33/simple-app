@@ -1,6 +1,6 @@
 export type ThemeMode = 'light' | 'dark' | 'system';
 
-/** Also read by the inline script in index.html, which applies the theme before the CSS loads. */
+/** Also read by public/theme-init.js, which applies the theme before the CSS loads. */
 export const THEME_STORAGE_KEY = 'theme';
 
 const THEME_ORDER: readonly ThemeMode[] = ['light', 'dark', 'system'];
