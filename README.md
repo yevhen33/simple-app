@@ -47,6 +47,26 @@ npm start              # serves the API, uploads and dist/ on PORT
 
 In production the session cookie is `Secure`, so the app must be reached over HTTPS (set `TRUST_PROXY` behind a reverse proxy). To try `npm start` on plain `http://localhost`, set `SECURE_COOKIE=false`.
 
+## Deploy
+
+A multi-stage `Dockerfile` builds the client and runs the server as the unprivileged `node` user:
+
+```bash
+docker build -t simple-app .
+docker run -d --name simple-app -p 5000:5000 \
+  -e MONGODB_URI=mongodb://db.example.internal:27017/simple-app \
+  -e SESSION_SECRET="$(openssl rand -hex 32)" \
+  -e TRUST_PROXY=1 \
+  -v simple-app-uploads:/app/uploads \
+  simple-app
+```
+
+- Put it behind a reverse proxy that terminates HTTPS (the session cookie is `Secure`) and set `TRUST_PROXY` to the number of proxies. HSTS is sent in that setup.
+- `uploads/` holds user images: keep it on a volume.
+- `GET /health` answers 200 while the process is up and MongoDB is connected, 503 otherwise; the image's `HEALTHCHECK` uses it.
+- On `SIGTERM` (e.g. `docker stop`) the server stops accepting connections, lets requests in flight finish (up to 10 s), closes the chat sockets and MongoDB, then exits.
+- Logs are JSON lines on stdout (pino), one per request with its `X-Request-Id` (taken from the proxy when it sends one). `LOG_LEVEL` sets the level (`info` by default).
+
 ## Scripts
 
 | Script                              | What it does                                             |

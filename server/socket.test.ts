@@ -4,6 +4,7 @@ import { io as connect, type Socket } from 'socket.io-client';
 import supertest from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.ts';
+import { logger } from './lib/logger.ts';
 import { User } from './models/User.ts';
 import {
   attachSocket,
@@ -193,12 +194,12 @@ it('a database failure during the handshake is logged, not sent to the client', 
   const failing = Promise.reject(new Error('secret mongo details'));
   failing.catch(() => undefined);
   vi.spyOn(User, 'findOne').mockReturnValue(failing as unknown as ReturnType<typeof User.findOne>);
-  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const loggedError = vi.spyOn(logger, 'error');
 
   const error = await rejected(client(ann.cookie));
 
   expect(error.message).toBe(SERVER_ERROR);
-  expect(consoleError).toHaveBeenCalled();
+  expect(loggedError).toHaveBeenCalled();
 });
 
 it('works over the default transport (polling, then upgrade)', async () => {

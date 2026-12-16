@@ -6,8 +6,10 @@ import express, {
   type RequestHandler,
   type Response
 } from 'express';
+import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import multer from 'multer';
+import { pinoHttp } from 'pino-http';
 import { isImageFilterName } from './imageFilters.ts';
 import { applyFilterInWorker } from './lib/applyFilter.ts';
 import {
@@ -23,6 +25,7 @@ import {
 } from './lib/auth.ts';
 import { HttpError } from './lib/httpError.ts';
 import { assertImageWithinLimits } from './lib/imageLimits.ts';
+import { logger } from './lib/logger.ts';
 import { securityHeaders } from './lib/securityHeaders.ts';
 import {
   checkLogin,
@@ -256,7 +259,30 @@ export function createApp({
 }: AppOptions): express.Express {
   const app = express();
   app.disable('x-powered-by');
+  app.use(
+    pinoHttp({
+      logger,
+      // Reuse a proxy's id so one request can be followed across services
+      genReqId: (req, res) => {
+        const incoming = req.headers['x-request-id'];
+        const id =
+          typeof incoming === 'string' && /^[\w-]{1,64}$/.test(incoming) ? incoming : randomUUID();
+        res.setHeader('X-Request-Id', id);
+        return id;
+      },
+      // Health probes every few seconds would drown everything else
+      autoLogging: { ignore: req => req.url === '/health' }
+    })
+  );
   app.use(securityHeaders({ hsts }));
+
+  // For a load balancer or orchestrator: the process is up and MongoDB is connected
+  app.get('/health', (_req, res) => {
+    const dbUp = mongoose.connection.readyState === mongoose.ConnectionStates.connected;
+    res
+      .status(dbUp ? 200 : 503)
+      .json({ status: dbUp ? 'ok' : 'unavailable', db: dbUp ? 'up' : 'down' });
+  });
   if (trustProxy !== undefined) app.set('trust proxy', trustProxy);
   const upload = createUploader(uploadsDir);
   const api = express.Router();
@@ -660,7 +686,7 @@ export function createApp({
     app.get('/{*splat}', (_req, res) => res.sendFile(path.join(clientDir, 'index.html')));
   }
 
-  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) {
       res.status(err.status).json({ error: err.message });
     } else if (err instanceof multer.MulterError) {
@@ -672,7 +698,7 @@ export function createApp({
     } else if (err instanceof mongoose.Error.ValidationError) {
       res.status(400).json({ error: err.message });
     } else {
-      console.error(err);
+      logger.error({ err, reqId: req.id }, 'Unhandled error');
       res.status(500).json({ error: 'Internal server error' });
     }
   });

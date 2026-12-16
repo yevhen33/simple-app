@@ -1,6 +1,7 @@
 import { readdir, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { Post } from '../models/Post.ts';
+import { logger } from './logger.ts';
 import { User } from '../models/User.ts';
 
 /** A form may be open for a while between uploading a photo and saving it. */
@@ -49,9 +50,9 @@ export function scheduleOrphanCleanup(uploadsDir: string): () => void {
   const run = (): void => {
     removeOrphanUploads(uploadsDir)
       .then(removed => {
-        if (removed.length > 0) console.info(`Removed ${removed.length} unused upload(s)`);
+        if (removed.length > 0) logger.info({ count: removed.length }, 'Removed unused uploads');
       })
-      .catch((err: unknown) => console.error('Upload cleanup failed:', err));
+      .catch((err: unknown) => logger.error({ err }, 'Upload cleanup failed'));
   };
   run();
   const timer = setInterval(run, CLEANUP_INTERVAL_MS);

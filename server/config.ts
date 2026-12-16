@@ -7,6 +7,7 @@ function sessionSecret(): string {
   const secret = process.env.SESSION_SECRET;
   if (secret) return secret;
   if (isProduction) throw new Error('SESSION_SECRET must be set in production');
+  // console, not the logger: config is read before anything else is set up
   console.warn('SESSION_SECRET is not set: using a public development secret');
   return 'dev-only-session-secret';
 }
