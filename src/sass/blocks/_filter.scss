@@ -6,7 +6,7 @@
     height: 90vh;
   }
   &-title {
-    text-shadow: 5px 5px #2222222c;
+    text-shadow: 5px 5px var(--color-text-shadow);
     margin-bottom: 50px;
   }
   &-back {
@@ -14,14 +14,14 @@
     top: 5px;
     left: 50%;
     transform: translateX(-50%);
-    color: $colorBtn;
+    color: var(--color-link);
     font-size: 18px;
     font-weight: 700;
     text-transform: uppercase;
     &:hover {
       text-decoration: none;
-      color: $colorBtn;
-      text-shadow: 3px 3px #007bff52;
+      color: var(--color-link);
+      text-shadow: 3px 3px var(--color-link-shadow);
       transition: all 0.4s;
     }
   }
@@ -109,17 +109,17 @@
     }
     &::-webkit-scrollbar {
       width: 3px;
-      background-color: #bdbdbd;
-      outline: 1px solid #fff;
+      background-color: var(--color-scrollbar-track);
+      outline: 1px solid var(--color-bg);
       outline-offset: -1px;
     }
     &::-webkit-scrollbar-thumb {
-      background-color: $colorBorder;
+      background-color: var(--color-border);
       border-radius: 1em;
     }
     &_title {
       text-transform: uppercase;
-      text-shadow: 3px 3px #2222222c;
+      text-shadow: 3px 3px var(--color-text-shadow);
       margin-bottom: 20px;
     }
     &_wrapper {

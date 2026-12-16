@@ -3,30 +3,31 @@
 .btn {
   font-size: 18px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--color-on-primary);
   padding: 12px 24px;
   border: none;
   border-radius: 12px;
-  background: $colorBtn;
+  background: var(--color-primary);
   text-transform: uppercase;
   letter-spacing: 1.5px;
   outline: none;
   &:hover {
-    box-shadow: 0px 0px 8px rgba(48, 90, 255, 0.6);
+    box-shadow: 0px 0px 8px var(--color-primary-glow);
   }
   &:active,
   &:focus {
     outline: none;
   }
   &_link {
-    background: #7adbeb;
+    background: var(--color-secondary);
+    color: var(--color-on-secondary);
     transition: all 0.5s;
     display: inline-block;
     margin-bottom: 30px;
     &:hover {
       text-decoration: none;
-      color: $colorBorder;
-      background: #7adceb92;
+      color: var(--color-text-muted);
+      background: var(--color-secondary-hover);
       transition: all 0.5s;
     }
   }
@@ -48,9 +49,9 @@
       cursor: default;
       pointer-events: none;
       box-shadow: none;
-      box-shadow: 0px 0px 8px rgba(48, 90, 255, 0.6);
+      box-shadow: 0px 0px 8px var(--color-primary-glow);
       background: none;
-      color: #3059ff;
+      color: var(--color-link);
     }
   }
   &-img {
@@ -63,8 +64,8 @@
     margin-bottom: -60px;
     &:hover {
       cursor: pointer;
-      box-shadow: 0px 0px 15px rgba(48, 90, 255, 0.9);
-      color: #222222;
+      box-shadow: 0px 0px 15px var(--color-primary-glow-strong);
+      color: var(--color-text);
       transition: all 0.4s;
     }
   }

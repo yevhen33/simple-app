@@ -1,0 +1,90 @@
+// Semantic color tokens. Components use only these, never raw colors.
+// Modes: data-theme="light" | "dark" on <html>; "system" (or no attribute) follows the OS.
+
+@mixin light-tokens {
+  color-scheme: light;
+  --color-bg: #ffffff;
+  --color-text: #222222;
+  // Darker than the border gray it was, to reach WCAG AA (4.5:1) for small text
+  --color-text-muted: #6b6b6b;
+  --color-text-shadow: #2222222c;
+  --color-surface: #f6ffff;
+  --color-surface-muted: rgb(213 213 213 / 68%);
+  --color-surface-raised: rgb(211 211 211 / 98%);
+  --color-accent-bg: #daf3f3;
+  --color-accent-bg-soft: #daf3f368;
+  --color-message-bg: #8484841e;
+  --color-border: #848484fb;
+  --color-border-subtle: #b3b3b3;
+  --color-scrollbar-track: #bdbdbd;
+  --color-primary: #3059ff;
+  --color-primary-glow: rgba(48, 90, 255, 0.6);
+  --color-primary-glow-strong: rgba(48, 90, 255, 0.9);
+  --color-on-primary: #ffffff;
+  --color-link: #3059ff;
+  --color-link-shadow: #007bff52;
+  --color-secondary: #7adbeb;
+  --color-secondary-hover: #7adceb92;
+  // White on the light teal button was 1.6:1
+  --color-on-secondary: #10363d;
+  --color-error: #d22a4f;
+  --color-error-glow: rgba(160, 96, 96, 0.5);
+  --color-shadow: rgba(32, 43, 45, 0.5);
+  --color-shadow-soft: rgba(6, 6, 6, 0.25);
+  --color-overlay: rgba(132, 132, 132, 0.6);
+  --color-header-bg: rgba(255, 255, 255, 0.05);
+  --color-control-checked: rgba(0, 0, 0, 0.2);
+  // The icons are dark line drawings made for a light background
+  --icon-filter: none;
+}
+
+@mixin dark-tokens {
+  color-scheme: dark;
+  --color-bg: #121417;
+  --color-text: #e6e8eb;
+  --color-text-muted: #9aa0a6;
+  --color-text-shadow: rgba(0, 0, 0, 0.45);
+  --color-surface: #1c2024;
+  --color-surface-muted: rgb(58 63 70 / 75%);
+  --color-surface-raised: rgb(42 46 52 / 98%);
+  --color-accent-bg: #173a40;
+  --color-accent-bg-soft: #173a4068;
+  --color-message-bg: #ffffff14;
+  --color-border: #6b7178;
+  --color-border-subtle: #3a3f45;
+  --color-scrollbar-track: #2a2f35;
+  // Kept as dark as in light mode so white button text keeps its contrast
+  --color-primary: #3059ff;
+  --color-primary-glow: rgba(111, 139, 255, 0.6);
+  --color-primary-glow-strong: rgba(111, 139, 255, 0.9);
+  --color-on-primary: #ffffff;
+  // Link-colored text sits on the dark page, so it needs a lighter blue
+  --color-link: #8ea4ff;
+  --color-link-shadow: rgba(142, 164, 255, 0.3);
+  --color-secondary: #1f7a88;
+  --color-secondary-hover: #1f7a88cc;
+  --color-on-secondary: #ffffff;
+  --color-error: #ff6b86;
+  --color-error-glow: rgba(255, 107, 134, 0.4);
+  --color-shadow: rgba(0, 0, 0, 0.6);
+  --color-shadow-soft: rgba(0, 0, 0, 0.5);
+  --color-overlay: rgba(20, 22, 25, 0.6);
+  --color-header-bg: rgba(18, 20, 23, 0.7);
+  --color-control-checked: rgba(255, 255, 255, 0.25);
+  // Inverts the dark icons; the hue turn keeps the red heart red
+  --icon-filter: invert(1) hue-rotate(180deg);
+}
+
+:root {
+  @include light-tokens;
+}
+
+:root[data-theme='dark'] {
+  @include dark-tokens;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) {
+    @include dark-tokens;
+  }
+}

@@ -2,6 +2,7 @@ import './sass/style.scss';
 import { locationHandler } from './modules/router/router.ts';
 import { exitBtn } from './modules/services/form-service/auth/exitBtn.ts';
 import { DataService } from './modules/services/dataService.ts';
+import { themeToggle } from './modules/services/theme-service/themeService.ts';
 
 const navigate = () => {
   locationHandler().catch((err: unknown) => console.error('Navigation failed', err));
@@ -27,6 +28,7 @@ const recheckSession = () => {
 };
 
 exitBtn();
+themeToggle();
 // The router's login checks need to know who is signed in, so navigation waits for the first answer
 void checkSession().then(() => {
   window.addEventListener('hashchange', navigate);

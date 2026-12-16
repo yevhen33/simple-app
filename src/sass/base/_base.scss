@@ -4,7 +4,7 @@
   font-family: 'Montserrat', sans-serif;
   margin: 0;
   padding: 0;
-  color: #222222;
+  color: var(--color-text);
 }
 
 .container {
@@ -25,6 +25,22 @@ video {
 
 body {
   overflow: hidden auto;
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  transition:
+    background-color 0.3s ease,
+    color 0.3s ease;
+}
+
+// Theme-aware icons: line drawings and placeholder avatars drawn for a light background
+img[src$='.svg'],
+img[src$='eye.png'],
+img[src$='not-foto.png'],
+img[src$='no-photo.png'],
+.feed-post_like,
+.feed-post_comment,
+.comment-bottom_like_img {
+  filter: var(--icon-filter);
 }
 textarea {
   resize: none;
