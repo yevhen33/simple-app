@@ -5,7 +5,14 @@ import supertest from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.ts';
 import { User } from './models/User.ts';
-import { attachSocket, endSockets, SERVER_ERROR, UNAUTHORIZED, type ChatServer } from './socket.ts';
+import {
+  attachSocket,
+  endSockets,
+  SERVER_ERROR,
+  UNAUTHORIZED,
+  VIDEO_ROOM,
+  type ChatServer
+} from './socket.ts';
 import { registerUser, setupTestApp, testSession } from './test/setup.ts';
 
 const app = setupTestApp();
@@ -221,5 +228,111 @@ describe('chat socket', () => {
     annSocket.emit('chat message', { message: 'hi', name: 'Bob', userId: bob.userId });
 
     expect(await received).toEqual({ message: 'hi', name: 'Ann', userId: ann.userId });
+  });
+});
+
+describe('video-call rooms', () => {
+  /** Records every payload of an event, to check later what did NOT arrive. */
+  function collect(socket: Socket, event: string): unknown[] {
+    const seen: unknown[] = [];
+    socket.on(event, (data: unknown) => seen.push(data));
+    return seen;
+  }
+
+  /**
+   * The server handles one socket's events in order, so once `from`'s chat message
+   * reaches `to`, any broadcast caused by its earlier events would have arrived too.
+   */
+  async function flush(from: Socket, to: Socket): Promise<void> {
+    const marker = `marker-${Math.random()}`;
+    const arrived = next<{ message: string }>(to, 'chat message', m => m.message === marker);
+    from.emit('chat message', { message: marker });
+    await arrived;
+  }
+
+  async function connectedUsers() {
+    const ann = await signIn('ann@example.com', 'Ann');
+    const bob = await signIn('bob@example.com', 'Bob');
+    const observer = client(ann.cookie);
+    const caller = client(bob.cookie);
+    await Promise.all([connected(observer), connected(caller)]);
+    observer.emit('join-room', VIDEO_ROOM, 'observer-peer');
+    return { ann, bob, observer, caller };
+  }
+
+  it("only the app's own room can be joined", async () => {
+    const { ann, observer, caller } = await connectedUsers();
+    const announced = collect(observer, 'user-connected');
+
+    caller.emit('join-room', `user:${ann.userId}`, 'peer-a');
+    caller.emit('join-room', 'some-other-room', 'peer-b');
+    await flush(caller, observer);
+
+    expect(announced).toEqual([]);
+    expect(await io.in(`user:${ann.userId}`).fetchSockets()).toHaveLength(1);
+    expect(await io.in('some-other-room').fetchSockets()).toHaveLength(0);
+  });
+
+  it('ignores malformed peer ids', async () => {
+    const { observer, caller } = await connectedUsers();
+    const announced = collect(observer, 'user-connected');
+
+    caller.emit('join-room', VIDEO_ROOM, '../../etc');
+    caller.emit('join-room', VIDEO_ROOM, 42);
+    caller.emit('join-room', VIDEO_ROOM, 'x'.repeat(65));
+    await flush(caller, observer);
+
+    expect(announced).toEqual([]);
+  });
+
+  it('joins once per connection and hangs up only its own peer', async () => {
+    const { observer, caller } = await connectedUsers();
+    const announced = collect(observer, 'user-connected');
+    const hungUp = collect(observer, 'user-disconnected');
+
+    caller.emit('join-room', VIDEO_ROOM, 'peer-a');
+    caller.emit('join-room', VIDEO_ROOM, 'peer-b');
+    await flush(caller, observer);
+    expect(announced).toEqual(['peer-a']);
+
+    const gone = next<string>(observer, 'user-disconnected');
+    caller.disconnect();
+    expect(await gone).toBe('peer-a');
+    expect(hungUp).toEqual(['peer-a']);
+  });
+
+  it("cannot announce or hang up someone else's peer id", async () => {
+    const { bob, observer, caller } = await connectedUsers();
+    const mallory = client(bob.cookie);
+    await connected(mallory);
+    caller.emit('join-room', VIDEO_ROOM, 'peer-a');
+    await flush(caller, observer);
+
+    const announced = collect(observer, 'user-connected');
+    const hungUp = collect(observer, 'user-disconnected');
+    mallory.emit('join-room', VIDEO_ROOM, 'peer-a');
+    await flush(mallory, observer);
+    expect(announced).toEqual([]);
+
+    mallory.disconnect();
+    await vi.waitFor(async () => expect(await io.fetchSockets()).toHaveLength(2));
+    await flush(caller, observer);
+    expect(hungUp).toEqual([]);
+  });
+
+  it('frees the peer id when its owner leaves', async () => {
+    const { bob, observer, caller } = await connectedUsers();
+    caller.emit('join-room', VIDEO_ROOM, 'peer-a');
+    await flush(caller, observer);
+
+    const gone = next<string>(observer, 'user-disconnected');
+    caller.disconnect();
+    await gone;
+
+    const again = client(bob.cookie);
+    await connected(again);
+    const announced = next<string>(observer, 'user-connected');
+    again.emit('join-room', VIDEO_ROOM, 'peer-a');
+    expect(await announced).toBe('peer-a');
   });
 });

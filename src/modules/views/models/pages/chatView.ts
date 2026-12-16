@@ -12,6 +12,7 @@ import { elementCreate } from '../../../helper/utils/elementCreate.ts';
 import { chatFormView } from '../../templates/chat-template/chatForm.ts';
 import type { View } from './baseView.ts';
 
+// Must match VIDEO_ROOM in server/socket.ts: the server accepts no other room
 const ROOM_ID = '0909';
 
 class ChatView implements View {
