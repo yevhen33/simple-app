@@ -1,16 +1,33 @@
 import type { Peer } from 'peerjs';
 import { elementCreate } from '../../helper/utils/elementCreate.ts';
 import { escapeHtml } from '../../helper/utils/escapeHtml.ts';
-import type { ChatSocket } from './chatSocket.ts';
+import { DataService } from '../dataService.ts';
+import { getChatSocket, UNAUTHORIZED, type ChatSocket } from './chatSocket.ts';
 import { VideoService, type Peers } from './videoService.ts';
 
 const NOTICE_MS = 5000;
+const RETRY_MS = 5000;
 // Gives the new peer time to register its "call" handler before we call it
 const NEW_PEER_DELAY_MS = 1000;
 
 export const SocketService = {
-  connect: (id: string, name: string, socket: ChatSocket): void => {
-    socket.on('connect', () => socket.emit('connectUser', { userId: id, name }));
+  connect: (socket: ChatSocket): void => {
+    socket.on('connect', () => socket.emit('connectUser'));
+    socket.on('connect_error', err => {
+      if (err.message !== UNAUTHORIZED) return;
+      // A rejected handshake will not succeed on retry; the session has to be renewed first
+      socket.disconnect();
+      DataService.clearSession();
+      window.location.hash = '#login';
+    });
+    socket.on('connect_error', () => {
+      // socket.io retries transport errors itself, but not a handshake the server turned down
+      if (socket.active) return;
+      setTimeout(() => {
+        // The user may have left the chat page meanwhile
+        if (getChatSocket() === socket && !socket.connected) socket.connect();
+      }, RETRY_MS);
+    });
   },
   connectUsers: (parent: HTMLElement, socket: ChatSocket): void => {
     socket.on('updateUsers', count => {

@@ -5,7 +5,7 @@ import { createApp } from './app.ts';
 import { Comment } from './models/Comment.ts';
 import { Post } from './models/Post.ts';
 import { User } from './models/User.ts';
-import { registerUser, setupTestApp, signUp, type Agent } from './test/setup.ts';
+import { registerUser, setupTestApp, signUp, testSession, type Agent } from './test/setup.ts';
 
 const app = setupTestApp();
 
@@ -139,8 +139,7 @@ describe('login, me and logout', () => {
   it('marks the cookie Secure when configured, behind an HTTPS proxy', async () => {
     const secureApp = createApp({
       uploadsDir: app.uploadsDir,
-      sessionSecret: 'test-session-secret',
-      secureCookie: true,
+      sessionMiddleware: testSession(true),
       trustProxy: 1
     });
     await registerUser(app.request);
@@ -157,8 +156,7 @@ describe('login, me and logout', () => {
 it('refuses to log in, loudly, when a Secure cookie could not reach the browser', async () => {
   const insecureApp = createApp({
     uploadsDir: app.uploadsDir,
-    sessionSecret: 'test-session-secret',
-    secureCookie: true
+    sessionMiddleware: testSession(true)
   });
   await registerUser(app.request);
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -239,7 +237,11 @@ describe('rate limiting', () => {
 
   it('limits login attempts per IP', async () => {
     const limited = supertest(
-      createApp({ uploadsDir: app.uploadsDir, sessionSecret: 's', authRateLimit: strict })
+      createApp({
+        uploadsDir: app.uploadsDir,
+        sessionMiddleware: testSession(),
+        authRateLimit: strict
+      })
     );
     await registerUser(app.request);
 
@@ -252,7 +254,11 @@ describe('rate limiting', () => {
 
   it('limits registration per IP', async () => {
     const limited = supertest(
-      createApp({ uploadsDir: app.uploadsDir, sessionSecret: 's', authRateLimit: strict })
+      createApp({
+        uploadsDir: app.uploadsDir,
+        sessionMiddleware: testSession(),
+        authRateLimit: strict
+      })
     );
     await registerUser(limited, { login: 'a@example.com' });
     await registerUser(limited, { login: 'b@example.com' });
@@ -268,7 +274,7 @@ describe('rate limiting', () => {
     const limited = supertest(
       createApp({
         uploadsDir: app.uploadsDir,
-        sessionSecret: 's',
+        sessionMiddleware: testSession(),
         authRateLimit: strict,
         trustProxy: 1
       })
@@ -289,7 +295,7 @@ describe('rate limiting', () => {
   it('limits anonymous uploads but not uploads by signed-in users', async () => {
     const limitedApp = createApp({
       uploadsDir: app.uploadsDir,
-      sessionSecret: 's',
+      sessionMiddleware: testSession(),
       authRateLimit: strict
     });
     const png = await new Jimp({ width: 2, height: 2, color: 0xff0000ff }).getBuffer('image/png');

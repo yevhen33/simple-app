@@ -58,7 +58,7 @@ class ChatView implements View {
     setPageLayout({ main: true, chats: true, header: true });
     const user = DataService.requireCurrent();
     const socket = openChatSocket();
-    SocketService.connect(user._id, user.name, socket);
+    SocketService.connect(socket);
 
     const wrapperVideo = elementCreate({ elem: 'div', class: 'video' });
     this.videoChat(wrapperVideo, socket);

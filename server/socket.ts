@@ -1,5 +1,9 @@
-import type { Server as HttpServer } from 'node:http';
+import type { IncomingMessage, Server as HttpServer, ServerResponse } from 'node:http';
+import type { RequestHandler } from 'express';
+import type { SessionData } from 'express-session';
 import { Server } from 'socket.io';
+import type { SessionEnded } from './lib/auth.ts';
+import { User } from './models/User.ts';
 
 interface ChatUser {
   userId: string;
@@ -19,25 +23,102 @@ export interface ServerToClientEvents {
 }
 
 export interface ClientToServerEvents {
-  connectUser: (data: ChatUser) => void;
-  'chat message': (data: ChatMessage) => void;
+  /** Joins the online list; who joins comes from the session, not from the client. */
+  connectUser: () => void;
+  'chat message': (data: { message: string }) => void;
   'join-room': (roomId: string, peerId: string) => void;
 }
 
+type InterServerEvents = Record<string, never>;
+
+/** Set during the handshake from the session, so every handler knows who is talking. */
+interface SocketData {
+  user: ChatUser;
+  sessionId: string;
+}
+
+export type ChatServer = Server<
+  ClientToServerEvents,
+  ServerToClientEvents,
+  InterServerEvents,
+  SocketData
+>;
+
+export const UNAUTHORIZED = 'unauthorized';
+export const SERVER_ERROR = 'server_error';
+
+type SessionRequest = IncomingMessage & {
+  session?: Partial<SessionData>;
+  sessionID?: string;
+  /** engine.io's parsed query; "sid" is set on every request after the handshake. */
+  _query?: Record<string, string | undefined>;
+};
+
+const sessionRoom = (sessionId: string) => `session:${sessionId}`;
+const userRoom = (userId: string) => `user:${userId}`;
+
+/** Disconnects the sockets of sessions that ended over HTTP (logout, account deletion). */
+export function endSockets(io: ChatServer, ended: SessionEnded): void {
+  const room = 'sessionId' in ended ? sessionRoom(ended.sessionId) : userRoom(ended.userId);
+  io.in(room).disconnectSockets(true);
+}
+
+type EngineMiddleware = (
+  req: IncomingMessage,
+  res: ServerResponse,
+  next: (err?: unknown) => void
+) => void;
+
 export function attachSocket(
-  httpServer: HttpServer
-): Server<ClientToServerEvents, ServerToClientEvents> {
-  const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer);
+  httpServer: HttpServer,
+  sessionMiddleware: RequestHandler
+): ChatServer {
+  const io: ChatServer = new Server(httpServer);
+  const loadSession = sessionMiddleware as unknown as EngineMiddleware;
+  // Express middleware runs on the raw handshake request, so the API's cookie session applies here too.
+  // Later polling requests already belong to an accepted connection: skip the session store for them.
+  io.engine.use((req: SessionRequest, res: ServerResponse, next: (err?: unknown) => void) => {
+    if (req._query?.sid === undefined) loadSession(req, res, next);
+    else next();
+  });
+
+  io.use((socket, next) => {
+    const request = socket.request as SessionRequest;
+    const userId = request.session?.userId;
+    const sessionId = request.sessionID;
+    if (!userId || !sessionId) {
+      next(new Error(UNAUTHORIZED));
+      return;
+    }
+    User.findById(userId, { name: 1 })
+      .then(user => {
+        if (!user) {
+          next(new Error(UNAUTHORIZED));
+          return;
+        }
+        socket.data.user = { userId, name: user.name };
+        socket.data.sessionId = sessionId;
+        next();
+      })
+      .catch((err: unknown) => {
+        // The client only learns that it may retry; details stay in the server log
+        console.error('Socket authentication failed', err);
+        next(new Error(SERVER_ERROR));
+      });
+  });
+
   // userId -> number of open connections, so a second tab doesn't double-count a user
   const online = new Map<string, number>();
   const emitCount = () => io.emit('updateUsers', online.size);
 
   io.on('connection', socket => {
-    let chatUser: ChatUser | undefined;
+    const chatUser = socket.data.user;
+    let joined = false;
+    void socket.join([sessionRoom(socket.data.sessionId), userRoom(chatUser.userId)]);
 
-    socket.on('connectUser', data => {
-      if (chatUser) return;
-      chatUser = { userId: String(data.userId), name: String(data.name) };
+    socket.on('connectUser', () => {
+      if (joined) return;
+      joined = true;
       const connections = online.get(chatUser.userId) ?? 0;
       online.set(chatUser.userId, connections + 1);
       emitCount();
@@ -48,11 +129,8 @@ export function attachSocket(
     });
 
     socket.on('chat message', data => {
-      io.emit('chat message', {
-        message: String(data.message),
-        name: String(data.name),
-        userId: String(data.userId)
-      });
+      // Only the text comes from the client; the sender is the signed-in user
+      io.emit('chat message', { message: String(data?.message ?? ''), ...chatUser });
     });
 
     socket.on('join-room', (roomId, peerId) => {
@@ -64,7 +142,7 @@ export function attachSocket(
     });
 
     socket.on('disconnect', () => {
-      if (!chatUser) return;
+      if (!joined) return;
       const connections = (online.get(chatUser.userId) ?? 1) - 1;
       if (connections > 0) {
         online.set(chatUser.userId, connections);

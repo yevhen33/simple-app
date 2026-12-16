@@ -18,12 +18,15 @@ interface ServerToClientEvents {
 }
 
 interface ClientToServerEvents {
-  connectUser: (data: ChatUser) => void;
-  'chat message': (data: ChatMessage) => void;
+  connectUser: () => void;
+  'chat message': (data: { message: string }) => void;
   'join-room': (roomId: string, peerId: string) => void;
 }
 
 export type ChatSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+
+/** The server's handshake error when there is no valid session. */
+export const UNAUTHORIZED = 'unauthorized';
 
 let socket: ChatSocket | null = null;
 
