@@ -43,8 +43,12 @@ function sessionCookie(res: supertest.Response): string | undefined {
   return cookies?.find(cookie => cookie.startsWith('sid='));
 }
 
-function login(client: Agent | ReturnType<typeof supertest>, password = 'secret123') {
-  return client.post('/api/get-user').field('login', 'ann@example.com').field('password', password);
+function login(
+  client: Agent | ReturnType<typeof supertest>,
+  password = 'secret123',
+  email = 'ann@example.com'
+) {
+  return client.post('/api/get-user').field('login', email).field('password', password);
 }
 
 describe('without a session', () => {
@@ -292,11 +296,12 @@ describe('rate limiting', () => {
     expect((await attempt('203.0.113.2')).status).toBe(200);
   });
 
-  it('limits anonymous uploads but not uploads by signed-in users', async () => {
+  it('limits anonymous uploads per IP and signed-in uploads per user', async () => {
     const limitedApp = createApp({
       uploadsDir: app.uploadsDir,
       sessionMiddleware: testSession(),
-      authRateLimit: strict
+      authRateLimit: strict,
+      userUploadRateLimit: { limit: 3, windowMs: 60_000 }
     });
     const png = await new Jimp({ width: 2, height: 2, color: 0xff0000ff }).getBuffer('image/png');
     const upload = (client: Agent | ReturnType<typeof supertest>) =>
@@ -309,9 +314,16 @@ describe('rate limiting', () => {
     await upload(anonymous);
     expect((await upload(anonymous)).status).toBe(429);
 
+    // Signed-in users get their own, separate budget
     await registerUser(app.request);
     const agent = supertest.agent(limitedApp);
     await login(agent);
     for (let i = 0; i < 3; i++) expect((await upload(agent)).status).toBe(200);
+    expect((await upload(agent)).status).toBe(429);
+
+    await registerUser(app.request, { login: 'bob@example.com' });
+    const other = supertest.agent(limitedApp);
+    await login(other, 'secret123', 'bob@example.com');
+    expect((await upload(other)).status).toBe(200);
   });
 });

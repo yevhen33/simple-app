@@ -63,6 +63,19 @@ export function createRateLimiter(
   });
 }
 
+/** Per signed-in user (not per IP); anonymous requests pass through untouched. */
+export function createUserRateLimiter({ limit, windowMs }: RateLimitOptions): RequestHandler {
+  return rateLimit({
+    limit,
+    windowMs,
+    skip: req => !req.session.userId,
+    keyGenerator: req => `user:${req.session.userId}`,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler: (_req, _res, next) => next(new HttpError(429, 'Too many uploads, try again later'))
+  });
+}
+
 /** Starts a fresh session for the user; a new id prevents session fixation. */
 export async function signIn(req: Request, userId: string): Promise<void> {
   await new Promise<void>((resolve, reject) =>

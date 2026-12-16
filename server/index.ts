@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { createApp } from './app.ts';
 import { config } from './config.ts';
 import { createSessionMiddleware } from './lib/auth.ts';
+import { scheduleOrphanCleanup } from './lib/orphanUploads.ts';
 import { connectDB } from './db.ts';
 import { attachSocket, endSockets } from './socket.ts';
 
@@ -27,6 +28,8 @@ const app = createApp({
 });
 const httpServer = createServer(app);
 const io = attachSocket(httpServer, sessionMiddleware);
+
+scheduleOrphanCleanup(config.uploadsDir);
 
 httpServer.listen(config.port, () => {
   console.info(`Server running on http://localhost:${config.port}`);
