@@ -8,6 +8,7 @@ import { User } from './models/User.ts';
 import {
   attachSocket,
   endSockets,
+  MAX_CHAT_MESSAGE,
   SERVER_ERROR,
   UNAUTHORIZED,
   VIDEO_ROOM,
@@ -256,6 +257,51 @@ describe('chat socket', () => {
     annSocket.emit('chat message', { message: 'hi', name: 'Bob', userId: bob.userId });
 
     expect(await received).toEqual({ message: 'hi', name: 'Ann', userId: ann.userId });
+  });
+});
+
+describe('chat limits', () => {
+  async function chatPair() {
+    const ann = await signIn('ann@example.com', 'Ann');
+    const bob = await signIn('bob@example.com', 'Bob');
+    const sender = client(ann.cookie);
+    const receiver = client(bob.cookie);
+    await Promise.all([connected(sender), connected(receiver)]);
+    const seen: string[] = [];
+    receiver.on('chat message', (data: { message: string }) => seen.push(data.message));
+    return { sender, receiver, seen };
+  }
+
+  /** Socket events of one connection are handled in order: once the marker arrives, so did the rest. */
+  async function sendMarker(sender: Socket, receiver: Socket): Promise<void> {
+    const arrived = next<{ message: string }>(
+      receiver,
+      'chat message',
+      m => m.message === 'marker'
+    );
+    sender.emit('chat message', { message: 'marker' });
+    await arrived;
+  }
+
+  it('drops oversize, empty and non-text messages and trims the rest', async () => {
+    const { sender, receiver, seen } = await chatPair();
+    sender.emit('chat message', { message: 'x'.repeat(MAX_CHAT_MESSAGE + 1) });
+    sender.emit('chat message', { message: '   ' });
+    sender.emit('chat message', { message: 42 as unknown as string });
+    sender.emit('chat message', { message: `  ${'y'.repeat(MAX_CHAT_MESSAGE)}  ` });
+    await sendMarker(sender, receiver);
+
+    expect(seen).toEqual(['y'.repeat(MAX_CHAT_MESSAGE), 'marker']);
+  });
+
+  it('cuts a burst above 5 messages and lets messages through again later', async () => {
+    const { sender, receiver, seen } = await chatPair();
+    for (let i = 0; i < 10; i++) sender.emit('chat message', { message: `m${i}` });
+    // A full second refills the bucket, so the marker itself is never dropped
+    await new Promise(resolve => setTimeout(resolve, 1100));
+    await sendMarker(sender, receiver);
+
+    expect(seen).toEqual(['m0', 'm1', 'm2', 'm3', 'm4', 'marker']);
   });
 });
 

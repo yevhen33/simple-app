@@ -3,6 +3,7 @@ import type { RequestHandler } from 'express';
 import type { SessionData } from 'express-session';
 import { Server } from 'socket.io';
 import { sessionVersionFilter, type SessionEnded } from './lib/auth.ts';
+import { createTokenBucket, type TokenBucketOptions } from './lib/tokenBucket.ts';
 import { User } from './models/User.ts';
 
 interface ChatUser {
@@ -54,6 +55,17 @@ type SessionRequest = IncomingMessage & {
   _query?: Record<string, string | undefined>;
 };
 
+/** Longer chat messages are dropped rather than broadcast to everyone. */
+export const MAX_CHAT_MESSAGE = 1000;
+/** Per connection: a burst of 5, then 5 messages a second. */
+const DEFAULT_CHAT_RATE: TokenBucketOptions = { capacity: 5, refillPerSecond: 5 };
+/** Chat messages are at most a few KB; socket.io's 1 MB default only helps floods. */
+const MAX_PACKET_BYTES = 16 * 1024;
+
+export interface SocketOptions {
+  chatRate?: TokenBucketOptions;
+}
+
 /** The one video-call room the client uses; any other name could reach internal rooms. */
 export const VIDEO_ROOM = '0909';
 /** PeerJS ids are generated as UUIDs; anything else is not a peer this app created. */
@@ -84,9 +96,10 @@ type EngineMiddleware = (
 
 export function attachSocket(
   httpServer: HttpServer,
-  sessionMiddleware: RequestHandler
+  sessionMiddleware: RequestHandler,
+  { chatRate = DEFAULT_CHAT_RATE }: SocketOptions = {}
 ): ChatServer {
-  const io: ChatServer = new Server(httpServer);
+  const io: ChatServer = new Server(httpServer, { maxHttpBufferSize: MAX_PACKET_BYTES });
   const loadSession = sessionMiddleware as unknown as EngineMiddleware;
   // Express middleware runs on the raw handshake request, so the API's cookie session applies here too.
   // Later polling requests already belong to an accepted connection: skip the session store for them.
@@ -144,9 +157,16 @@ export function attachSocket(
       }
     });
 
+    const chatAllowed = createTokenBucket(chatRate);
     socket.on('chat message', data => {
       // Only the text comes from the client; the sender is the signed-in user
-      io.emit('chat message', { message: String(data?.message ?? ''), ...chatUser });
+      const raw: unknown = data?.message;
+      if (typeof raw !== 'string') return;
+      const message = raw.trim();
+      if (message === '' || message.length > MAX_CHAT_MESSAGE) return;
+      // Over the limit the message is dropped: one client must not flood everyone's chat
+      if (!chatAllowed()) return;
+      io.emit('chat message', { message, ...chatUser });
     });
 
     let videoPeer: string | undefined;
