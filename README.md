@@ -23,12 +23,19 @@ Users can:
 
 ## Getting started
 
-You need Node.js 22.22+ and a running MongoDB.
+You need Node.js 22.22+ and MongoDB: either your own, or Docker, and then `npm run dev:db` starts one for you.
 
 ```bash
 npm install
 cp .env.example .env   # adjust PORT / MONGODB_URI; SESSION_SECRET is required in production
 npm run dev            # API on :5000, Vite dev server on http://localhost:7000
+```
+
+With Docker, one command starts MongoDB (in the `simple-app-mongo` container, data kept in the `simple-app-mongo-data` volume) and then the app:
+
+```bash
+npm run dev:db         # Ctrl+C stops the app; MongoDB keeps running
+npm run db:down        # stop MongoDB
 ```
 
 Production:
@@ -42,13 +49,15 @@ In production the session cookie is `Secure`, so the app must be reached over HT
 
 ## Scripts
 
-| Script                            | What it does                                             |
-| --------------------------------- | -------------------------------------------------------- |
-| `npm run dev`                     | Server (with `--watch`) and Vite together                |
-| `npm test`                        | All client and server tests                              |
-| `npm run test:coverage`           | Tests with a v8 coverage report                          |
-| `npm run check`                   | Typecheck, lint, format check and tests (also run in CI) |
-| `npm run lint` / `npm run format` | ESLint and Prettier                                      |
+| Script                              | What it does                                             |
+| ----------------------------------- | -------------------------------------------------------- |
+| `npm run dev`                       | Server (with `--watch`) and Vite together                |
+| `npm run dev:db`                    | Start MongoDB in Docker, then `npm run dev`              |
+| `npm run db:up` / `npm run db:down` | Start / stop the MongoDB container                       |
+| `npm test`                          | All client and server tests                              |
+| `npm run test:coverage`             | Tests with a v8 coverage report                          |
+| `npm run check`                     | Typecheck, lint, format check and tests (also run in CI) |
+| `npm run lint` / `npm run format`   | ESLint and Prettier                                      |
 
 The server tests start an in-memory MongoDB, so they need no database. On the first run they download a MongoDB binary.
 
