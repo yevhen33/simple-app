@@ -10,17 +10,11 @@ export const PostService = {
   postLike: async (element: HTMLElement, counter: HTMLElement): Promise<void> => {
     const id = element.dataset.post;
     if (!id) return;
-    const user = DataService.requireCurrent()._id;
-    const post = await DataService.findPostID(id);
-    if (!post) return;
     const wasLiked = element.classList.contains('like');
-    const likes = wasLiked
-      ? post.likes.filter(item => item !== user)
-      : [...post.likes.filter(item => item !== user), user];
-
     element.classList.toggle('like', !wasLiked);
-    counter.textContent = String(likes.length);
-    await DataService.updateLikes(id, likes);
+    // The server knows who is liking; its answer also brings other people's likes up to date
+    const post = await DataService.updateLikes(id, !wasLiked);
+    counter.textContent = String(post.likes.length);
   },
 
   showLikes: (

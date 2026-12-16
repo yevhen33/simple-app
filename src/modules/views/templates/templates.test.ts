@@ -19,6 +19,8 @@ const post: FeedPost = {
 };
 
 beforeEach(() => {
+  // The signed-in user lives in module memory, so clearing localStorage is not enough
+  DataService.clearSession();
   localStorage.clear();
   DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', foto: '' });
 });

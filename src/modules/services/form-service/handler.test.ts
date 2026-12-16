@@ -17,6 +17,8 @@ function renderLogin() {
 }
 
 beforeEach(() => {
+  // The signed-in user lives in module memory, so clearing localStorage is not enough
+  DataService.clearSession();
   localStorage.clear();
   window.location.hash = '';
 });

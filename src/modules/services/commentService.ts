@@ -42,7 +42,7 @@ export const CommentService = {
     like.addEventListener('click', async () => {
       const wasLiked = like.classList.contains('like');
       like.classList.toggle('like');
-      const likes = await DataService.updateCommentLikes(comment._id, userID, wasLiked);
+      const likes = await DataService.updateCommentLikes(comment._id, wasLiked);
       CommentService.counterLikesComment(likeBlock, likes, comment._id);
     });
     likeBlock.append(like);

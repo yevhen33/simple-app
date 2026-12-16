@@ -16,7 +16,6 @@ export async function replyComment(form: HTMLFormElement): Promise<void> {
 
   const newComment = await DataService.addNewComment({
     content: formText(form, 'content'),
-    author,
     post: parentComment.post,
     commentID: commentId
   });
