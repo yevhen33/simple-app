@@ -2,7 +2,6 @@ import { DataService } from '../../../services/dataService.ts';
 import { setPageLayout } from '../../../helper/utils/dom.ts';
 import { allUsersPage } from '../../templates/allUsersPage.ts';
 import type { View } from './baseView.ts';
-import { bindUserActions } from './userView.ts';
 
 class UserList implements View {
   async render(): Promise<HTMLElement> {
@@ -14,7 +13,6 @@ class UserList implements View {
     list.innerHTML = '<h1>All Users Data</h1><br><br><br>';
     list.append(...users.filter(user => user._id !== current._id).map(allUsersPage));
 
-    bindUserActions(list, '#all');
     return list;
   }
 }

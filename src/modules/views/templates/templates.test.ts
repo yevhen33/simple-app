@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeedPost } from '../../../types.ts';
 import { DataService } from '../../services/dataService.ts';
 import { PostService } from '../../services/post-service/postService.ts';
+import { allUsersPage } from './allUsersPage.ts';
 import { feedPosts } from './feedPostsPage.ts';
 import { getPageItemsForTest } from './paginationTestHelper.ts';
 
@@ -59,5 +60,22 @@ describe('paginationView', () => {
     expect(prev?.classList.contains('active')).toBe(true);
     second?.click();
     expect(stored()).toBe(2);
+  });
+});
+
+describe('allUsersPage', () => {
+  it('lists another user without Change or Delete buttons', () => {
+    const card = allUsersPage({
+      _id: 'u2',
+      login: 'bob@example.com',
+      name: 'Bob',
+      foto: '',
+      gender: '',
+      date: '',
+      created: '2026-01-01T00:00:00Z'
+    });
+
+    expect(card.textContent).toContain('Bob');
+    expect(card.querySelector('button')).toBeNull();
   });
 });

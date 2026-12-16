@@ -108,6 +108,64 @@ function isDuplicateKeyError(err: unknown): boolean {
   return typeof err === 'object' && err !== null && 'code' in err && err.code === 11000;
 }
 
+const FORBIDDEN = 'You can only change your own records';
+
+/** Changing a profile is only allowed for the signed-in user themselves. */
+function requireSelf(req: Request, userId: string): void {
+  if (userId !== currentUserId(req)) throw new HttpError(403, FORBIDDEN);
+}
+
+async function findOwnPost(req: Request, postId: string) {
+  const post = await Post.findById(postId);
+  if (!post) throw new HttpError(404, 'Post not found');
+  if (String(post.user) !== currentUserId(req)) throw new HttpError(403, FORBIDDEN);
+  return post;
+}
+
+async function findOwnComment(req: Request, commentId: string) {
+  const comment = await Comment.findById(commentId);
+  if (!comment) throw new HttpError(404, 'Comment not found');
+  if (String(comment.author) !== currentUserId(req)) throw new HttpError(403, FORBIDDEN);
+  return comment;
+}
+
+/** The ways one upload can be written in a record; older records keep an "uploads/" prefix. */
+function storedNames(filePath: string): string[] {
+  const name = path.basename(filePath);
+  // macOS/APFS treats Unicode variants of one name as the same file; generated names are ASCII
+  if (!/^[\x21-\x7e]+$/.test(name)) throw new HttpError(400, 'Invalid image name');
+  return [name, `uploads/${name}`];
+}
+
+/** An upload belongs to whoever uses it as their photo or as the image of their post. */
+async function requireOwnImage(req: Request, filePath: string): Promise<void> {
+  const stored = storedNames(filePath);
+  const userId = currentUserId(req);
+  // Case-insensitive like the file systems of macOS and Windows, where USER-A.png opens user-a.png
+  const owned =
+    (await User.exists({ _id: userId, foto: { $in: stored } }).collation(CASE_INSENSITIVE)) ??
+    (await Post.exists({ user: userId, imageSrc: { $in: stored } }).collation(CASE_INSENSITIVE));
+  if (!owned) throw new HttpError(403, FORBIDDEN);
+}
+
+/**
+ * Refuses to point a photo or post at an upload someone else already uses;
+ * otherwise referencing it would make it "yours" and open it to filters and deletion.
+ */
+async function requireUnclaimedImage(
+  uploadsDir: string,
+  value: string | undefined,
+  userId: string | null
+): Promise<void> {
+  const filePath = value ? resolveUpload(uploadsDir, value) : null;
+  if (!filePath) return;
+  const stored = { $in: storedNames(filePath) };
+  const claimed =
+    (await User.exists({ _id: { $ne: userId }, foto: stored }).collation(CASE_INSENSITIVE)) ??
+    (await Post.exists({ user: { $ne: userId }, imageSrc: stored }).collation(CASE_INSENSITIVE));
+  if (claimed) throw new HttpError(403, 'This image belongs to someone else');
+}
+
 export function createApp({
   uploadsDir,
   clientDir,
@@ -139,6 +197,7 @@ export function createApp({
     const login = requireString(body, 'login').trim().toLowerCase();
     if (await User.exists({ login }).collation(CASE_INSENSITIVE))
       throw new HttpError(409, 'User already exists');
+    await requireUnclaimedImage(uploadsDir, optionalString(body, 'foto'), null);
 
     const user = await User.create({
       ...pickStrings(body, EDITABLE_USER_FIELDS),
@@ -197,7 +256,11 @@ export function createApp({
 
   // ---------- images ----------
   api.delete('/delete-img', upload.none(), async (req, res) => {
-    const removed = await removeUpload(uploadsDir, fields(req).img);
+    const img = fields(req).img;
+    const filePath = resolveUpload(uploadsDir, img);
+    if (!filePath) throw new HttpError(404, 'Image not found');
+    await requireOwnImage(req, filePath);
+    const removed = await removeUpload(uploadsDir, img);
     if (!removed) throw new HttpError(404, 'Image not found');
     res.json('Image deleted');
   });
@@ -207,6 +270,7 @@ export function createApp({
     if (!isImageFilterName(body.imgFilter)) throw new HttpError(400, 'Unknown filter');
     const filePath = resolveUpload(uploadsDir, body.imgSrc);
     if (!filePath) throw new HttpError(400, 'Invalid image');
+    await requireOwnImage(req, filePath);
 
     const image = await Jimp.read(filePath).catch(() => {
       throw new HttpError(404, 'Image not found');
@@ -226,7 +290,9 @@ export function createApp({
   });
 
   api.delete('/delete-user', upload.none(), async (req, res) => {
-    const user = await User.findByIdAndDelete(requireString(fields(req), '_id'));
+    const id = requireString(fields(req), '_id');
+    requireSelf(req, id);
+    const user = await User.findByIdAndDelete(id);
     if (!user) throw new HttpError(404, 'User not found');
 
     const posts = await Post.find({ user: user._id });
@@ -238,17 +304,21 @@ export function createApp({
     await Post.updateMany({ likes: user._id }, { $pull: { likes: user._id } });
     await Comment.updateMany({ likes: user._id }, { $pull: { likes: user._id } });
     await removeUpload(uploadsDir, user.foto);
+    await signOut(req, res);
 
     res.json('Delete');
   });
 
   api.post('/change-user', upload.none(), async (req, res) => {
     const body = fields(req);
+    const id = requireString(body, '_id');
+    requireSelf(req, id);
     const update: Record<string, string> = pickStrings(body, EDITABLE_USER_FIELDS);
+    await requireUnclaimedImage(uploadsDir, update.foto, id);
     const password = optionalString(body, 'password');
     if (password) update.password = await hashPassword(password);
 
-    const previous = await User.findByIdAndUpdate(requireString(body, '_id'), update, {
+    const previous = await User.findByIdAndUpdate(id, update, {
       runValidators: true
     });
     if (!previous) throw new HttpError(404, 'User not found');
@@ -261,6 +331,7 @@ export function createApp({
   // ---------- posts ----------
   api.post('/new-post', upload.none(), async (req, res) => {
     const body = fields(req);
+    await requireUnclaimedImage(uploadsDir, optionalString(body, 'imageSrc'), currentUserId(req));
     const post = await Post.create({
       ...pickStrings(body, EDITABLE_POST_FIELDS),
       imageSrc: requireString(body, 'imageSrc'),
@@ -278,7 +349,8 @@ export function createApp({
   });
 
   api.delete('/delete-post', upload.none(), async (req, res) => {
-    await deletePostCascade(requireString(fields(req), '_id'));
+    const post = await findOwnPost(req, requireString(fields(req), '_id'));
+    await deletePostCascade(post._id.toString());
     res.json('Delete Post');
   });
 
@@ -316,9 +388,13 @@ export function createApp({
   api.post('/edit-post', upload.none(), async (req, res) => {
     const body = fields(req);
     const update = pickStrings(body, EDITABLE_POST_FIELDS);
-    const previous = await Post.findByIdAndUpdate(requireString(body, '_id'), update);
+    const own = await findOwnPost(req, requireString(body, '_id'));
+    await requireUnclaimedImage(uploadsDir, update.imageSrc, currentUserId(req));
+    const previous = await Post.findByIdAndUpdate(own._id, update);
     if (!previous) throw new HttpError(404, 'Post not found');
-    if (update.imageSrc && update.imageSrc !== previous.imageSrc) {
+    // Compare files, not strings: "uploads/x.png" and "x.png" are the same upload
+    const newFile = update.imageSrc ? resolveUpload(uploadsDir, update.imageSrc) : null;
+    if (update.imageSrc && newFile !== resolveUpload(uploadsDir, previous.imageSrc)) {
       await removeUpload(uploadsDir, previous.imageSrc);
     }
     res.json(await Post.findById(previous._id));
@@ -370,9 +446,9 @@ export function createApp({
   });
 
   api.delete('/delete-comment', upload.none(), async (req, res) => {
-    const id = requireString(fields(req), '_id');
-    await Comment.findByIdAndDelete(id);
-    await Comment.deleteMany({ commentID: id });
+    const comment = await findOwnComment(req, requireString(fields(req), '_id'));
+    await comment.deleteOne();
+    await Comment.deleteMany({ commentID: comment._id.toString() });
     res.json('Delete Comment');
   });
 
@@ -382,8 +458,9 @@ export function createApp({
 
   api.post('/edit-comment', upload.none(), async (req, res) => {
     const body = fields(req);
+    const own = await findOwnComment(req, requireString(body, '_id'));
     const comment = await Comment.findByIdAndUpdate(
-      requireString(body, '_id'),
+      own._id,
       { content: requireString(body, 'content') },
       { returnDocument: 'after' }
     );

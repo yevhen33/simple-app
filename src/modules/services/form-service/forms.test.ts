@@ -105,14 +105,6 @@ describe('change user form', () => {
     expect(DataService.getCurrent()?.name).toBe('Annie');
     expect(window.location.hash).toBe('#current');
   });
-
-  it('goes back to the user list when editing someone else', async () => {
-    vi.spyOn(DataService, 'upDataUser').mockResolvedValue({ ...ann, _id: 'u2' });
-    await changeUser(formWith({ name: 'Bob', password: 'newpass123' }, 'u2'));
-
-    expect(DataService.getCurrent()?.name).toBe('Ann');
-    expect(window.location.hash).toBe('#all');
-  });
 });
 
 describe('post forms', () => {

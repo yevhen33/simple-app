@@ -74,4 +74,4 @@ server/lib/           sessions and auth, password hashing, safe upload handling,
 - User content is HTML-escaped before rendering, so posts, comments, names and chat messages cannot inject markup.
 - Logging in starts a server-side session (stored in MongoDB) behind an `httpOnly`, `SameSite=Lax` cookie, `Secure` in production. Every `/api` route except register, login, logout and the sign-up photo upload needs that session, and the acting user (post author, comment author, likes) is taken from it, never from the request body.
 - Login, registration and anonymous uploads are rate-limited per IP. Behind a reverse proxy, set `TRUST_PROXY` so both the limits and the `Secure` cookie see the real client.
-- Ownership checks are not there yet: a signed-in user can still edit or delete other users' records (#4).
+- Users can change or delete only their own profile, posts, comments and images (403 otherwise). An upload belongs to whoever uses it as their photo or post image, and a record cannot be pointed at an image someone else already uses. The All Users page is read-only.
