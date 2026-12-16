@@ -9,13 +9,18 @@ import { HttpError } from './httpError.ts';
 declare module 'express-session' {
   interface SessionData {
     userId: string;
+    /** The user's sessionVersion when this session signed in; missing in older sessions. */
+    sessionVersion: number;
   }
 }
 
 export const SESSION_COOKIE = 'sid';
 
 /** Which live connections (chat sockets) must close when sessions end outside a socket. */
-export type SessionEnded = { sessionId: string } | { userId: string };
+export type SessionEnded =
+  | { sessionId: string }
+  /** Every session of the user, except `exceptSessionId` when given. */
+  | { userId: string; exceptSessionId?: string };
 const SESSION_TTL_SECONDS = 14 * 24 * 60 * 60;
 
 export interface SessionOptions {
@@ -76,12 +81,34 @@ export function createUserRateLimiter({ limit, windowMs }: RateLimitOptions): Re
   });
 }
 
+/**
+ * Matches a user whose sessionVersion equals the session's; users and sessions
+ * created before sessionVersion existed have none, which counts as 0.
+ */
+export function sessionVersionFilter(version: number | undefined): number | { $in: [0, null] } {
+  return version ? version : { $in: [0, null] };
+}
+
+/** True while the session's user exists and has not changed their password since it signed in. */
+export async function isSessionCurrent(
+  userId: string,
+  version: number | undefined
+): Promise<boolean> {
+  const user = await User.exists({ _id: userId, sessionVersion: sessionVersionFilter(version) });
+  return user !== null;
+}
+
 /** Starts a fresh session for the user; a new id prevents session fixation. */
-export async function signIn(req: Request, userId: string): Promise<void> {
+export async function signIn(req: Request, userId: string, sessionVersion = 0): Promise<void> {
   await new Promise<void>((resolve, reject) =>
     req.session.regenerate(err => (err ? reject(err) : resolve()))
   );
   req.session.userId = userId;
+  req.session.sessionVersion = sessionVersion;
+  await saveSession(req);
+}
+
+export async function saveSession(req: Request): Promise<void> {
   await new Promise<void>((resolve, reject) =>
     req.session.save(err => (err ? reject(err) : resolve()))
   );
@@ -104,8 +131,8 @@ export function currentUserId(req: Request): string {
 export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   const userId = req.session.userId;
   if (!userId) throw new HttpError(401, 'Not signed in');
-  if (!(await User.exists({ _id: userId }))) {
-    // The account was deleted while this session was still alive
+  if (!(await isSessionCurrent(userId, req.session.sessionVersion))) {
+    // The account was deleted, or its password changed, while this session was still alive
     await signOut(req, res);
     throw new HttpError(401, 'Not signed in');
   }

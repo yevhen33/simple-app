@@ -51,6 +51,19 @@ describe('submitForms', () => {
     expect(submitForms(short)).toBe(false);
   });
 
+  it('requires the current password only when a new one is set', () => {
+    const current = (value: string) =>
+      field(`id="currentPassword" data-validate="currentPassword" value="${value}"`);
+    const keep = form(field('id="password" value=""') + current(''));
+    expect(submitForms(keep)).toBe(true);
+
+    const change = form(field('id="password" value="new-secret"') + current(''));
+    expect(submitForms(change)).toBe(false);
+
+    const confirmed = form(field('id="password" value="new-secret"') + current('old-secret'));
+    expect(submitForms(confirmed)).toBe(true);
+  });
+
   it('requires an image smaller than 1 MB for a new post', () => {
     const f = form(field('type="file" name="foto" data-validate="maxSize"'));
     const input = f.querySelector('input') as HTMLInputElement;

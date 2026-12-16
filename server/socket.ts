@@ -2,7 +2,7 @@ import type { IncomingMessage, Server as HttpServer, ServerResponse } from 'node
 import type { RequestHandler } from 'express';
 import type { SessionData } from 'express-session';
 import { Server } from 'socket.io';
-import type { SessionEnded } from './lib/auth.ts';
+import { sessionVersionFilter, type SessionEnded } from './lib/auth.ts';
 import { User } from './models/User.ts';
 
 interface ChatUser {
@@ -62,10 +62,18 @@ const PEER_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const sessionRoom = (sessionId: string) => `session:${sessionId}`;
 const userRoom = (userId: string) => `user:${userId}`;
 
-/** Disconnects the sockets of sessions that ended over HTTP (logout, account deletion). */
+/** Disconnects the sockets of sessions that ended over HTTP (logout, account deletion, password change). */
 export function endSockets(io: ChatServer, ended: SessionEnded): void {
-  const room = 'sessionId' in ended ? sessionRoom(ended.sessionId) : userRoom(ended.userId);
-  io.in(room).disconnectSockets(true);
+  if ('sessionId' in ended) {
+    io.in(sessionRoom(ended.sessionId)).disconnectSockets(true);
+    return;
+  }
+  const sockets = io.in(userRoom(ended.userId));
+  // except() returns a new operator rather than changing this one
+  const targets = ended.exceptSessionId
+    ? sockets.except(sessionRoom(ended.exceptSessionId))
+    : sockets;
+  targets.disconnectSockets(true);
 }
 
 type EngineMiddleware = (
@@ -95,7 +103,8 @@ export function attachSocket(
       next(new Error(UNAUTHORIZED));
       return;
     }
-    User.findById(userId, { name: 1 })
+    const version = sessionVersionFilter(request.session?.sessionVersion);
+    User.findOne({ _id: userId, sessionVersion: version }, { name: 1 })
       .then(user => {
         if (!user) {
           next(new Error(UNAUTHORIZED));

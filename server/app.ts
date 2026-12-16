@@ -13,6 +13,7 @@ import { applyFilterInWorker } from './lib/applyFilter.ts';
 import {
   createRateLimiter,
   createUserRateLimiter,
+  saveSession,
   currentUserId,
   requireAuth,
   signIn,
@@ -172,6 +173,14 @@ async function requireOwnImage(req: Request, filePath: string): Promise<void> {
   if (!owned) throw new HttpError(403, FORBIDDEN);
 }
 
+async function requireCurrentPassword(userId: string, currentPassword: string | undefined) {
+  if (!currentPassword) throw new HttpError(403, 'Current password is required');
+  const user = await User.findById(userId).select('+password');
+  if (!user) throw new HttpError(404, 'User not found');
+  const check = await checkPassword(currentPassword, user.password);
+  if (!check.ok) throw new HttpError(403, 'Current password is wrong');
+}
+
 /** Generated upload names, optionally with the "uploads/" prefix older records carry. */
 const UPLOAD_NAME = /^(uploads\/)?[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
 
@@ -256,7 +265,9 @@ export function createApp({
     const login = requireString(body, 'login').trim().toLowerCase();
     const password = requireString(body, 'password');
 
-    const user = await User.findOne({ login }).collation(CASE_INSENSITIVE).select('+password');
+    const user = await User.findOne({ login })
+      .collation(CASE_INSENSITIVE)
+      .select('+password +sessionVersion');
     const check = user ? await checkPassword(password, user.password) : null;
     if (!user || !check?.ok) {
       res.json(false);
@@ -272,8 +283,8 @@ export function createApp({
         'Secure session cookie on a non-HTTPS request: set TRUST_PROXY or SECURE_COOKIE'
       );
     }
-    await signIn(req, user._id.toString());
-    const { password: _password, ...safeUser } = user.toObject();
+    await signIn(req, user._id.toString(), user.sessionVersion ?? 0);
+    const { password: _password, sessionVersion: _version, ...safeUser } = user.toObject();
     res.json(safeUser);
   });
 
@@ -374,12 +385,24 @@ export function createApp({
     const update: Record<string, string> = pickStrings(body, EDITABLE_USER_FIELDS);
     await requireUsableUpload(uploadsDir, update.foto, id, { allowEmpty: true });
     const password = optionalString(body, 'password');
-    if (password) update.password = await hashPassword(password);
+    if (password) {
+      // A stolen session must not be enough to take the account over for good
+      await requireCurrentPassword(id, optionalString(body, 'currentPassword'));
+      update.password = await hashPassword(password);
+    }
 
-    const previous = await User.findByIdAndUpdate(id, update, {
-      runValidators: true
-    });
+    const previous = await User.findByIdAndUpdate(
+      id,
+      password ? { ...update, $inc: { sessionVersion: 1 } } : update,
+      { runValidators: true, projection: { foto: 1, sessionVersion: 1 } }
+    );
     if (!previous) throw new HttpError(404, 'User not found');
+    if (password) {
+      // Keep this session; every other one is refused from now on
+      req.session.sessionVersion = (previous.sessionVersion ?? 0) + 1;
+      await saveSession(req);
+      onSessionEnded?.({ userId: id, exceptSessionId: req.sessionID });
+    }
     if (update.foto && previous.foto && update.foto !== previous.foto) {
       await removeUpload(uploadsDir, previous.foto);
     }

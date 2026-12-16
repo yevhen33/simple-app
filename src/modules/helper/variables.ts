@@ -11,6 +11,10 @@ export const VALIDATOR = {
   email: value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(asText(value)),
   password: value => asText(value).length > 6,
   optionalPassword: value => asText(value).length === 0 || asText(value).length > 6,
+  // Needed only to set a new password
+  currentPassword: (value, form) =>
+    asText(value).length !== 0 ||
+    (form.querySelector<HTMLInputElement>('#password')?.value ?? '') === '',
   confirm: (value, form) =>
     asText(value) === (form.querySelector<HTMLInputElement>('#password')?.value ?? ''),
   maxSize: value => value instanceof File && value.size < MAX_IMAGE_BYTES,
@@ -40,6 +44,7 @@ export const ERRORSFORM = {
   notUser: 'This user does not exist, check the data.',
   fildError: 'One of the fields contains an error, check the data and try again.',
   existUser: 'A user with the same name already exists.',
+  wrongPassword: 'The current password is wrong.',
   something: 'Something went wrong. Check the data and try again!'
 } as const;
 
@@ -49,6 +54,7 @@ export const ERRORINPUT: Record<ValidatorName, string> = {
   email: 'Email is not true',
   password: 'Minimum number of characters 7',
   optionalPassword: 'Minimum number of characters 7',
+  currentPassword: 'Enter your current password to set a new one',
   confirm: 'Not identical to password',
   maxSize: 'Add an image less than 1Mb',
   maxSizeNotSure: 'Add an image less than 1Mb',

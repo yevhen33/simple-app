@@ -38,6 +38,8 @@ export interface UserChanges {
   _id: string;
   name?: string;
   password?: string;
+  /** Required by the server whenever `password` is set. */
+  currentPassword?: string;
   foto?: string;
 }
 

@@ -8,6 +8,8 @@ const userSchema = new Schema({
   date: { type: String, default: '' },
   // Hashed with bcrypt; never returned unless explicitly selected
   password: { type: String, required: true, select: false },
+  // Bumped on a password change; sessions signed in under an older value are refused
+  sessionVersion: { type: Number, default: 0, select: false },
   created: { type: Date, default: Date.now }
 });
 

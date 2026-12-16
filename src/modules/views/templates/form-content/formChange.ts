@@ -17,6 +17,11 @@ export function changeContent(user: User): string {
       <div class="input-error">Incorrect filing</div>
     </div>
     <div class="form-input">
+      <label for="currentPassword">Current password:</label>
+      <input type="password" name="currentPassword" id="currentPassword" placeholder="Needed to change the password" autocomplete="current-password" data-validate="currentPassword">
+      <div class="input-error">Incorrect filing</div>
+    </div>
+    <div class="form-input">
       <label for="password">New password:</label>
       <input type="password" name="password" id="password" placeholder="Leave empty to keep" autocomplete="new-password" data-validate="optionalPassword">
       <i class="eye" id="togglePassword"><img src="./img/eye.png" alt="Show password"/></i>

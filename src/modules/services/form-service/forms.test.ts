@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { User } from '../../../types.ts';
 import { regPage } from '../../views/templates/registerPage.ts';
+import { ERRORSFORM } from '../../helper/variables.ts';
 import { ApiError, DataService } from '../dataService.ts';
 import { createPost } from './post/createPost.ts';
 import { editPost } from './post/editPost.ts';
@@ -102,10 +103,40 @@ describe('change user form', () => {
       _id: 'u1',
       name: 'Annie',
       password: undefined,
+      currentPassword: undefined,
       foto: undefined
     });
     expect(DataService.getCurrent()?.name).toBe('Annie');
     expect(window.location.hash).toBe('#current');
+  });
+});
+
+describe('change user form: password', () => {
+  it('sends the current password along with a new one', async () => {
+    const upDataUser = vi.spyOn(DataService, 'upDataUser').mockResolvedValue(ann);
+    await changeUser(
+      formWith({ name: 'Ann', currentPassword: 'old-secret', password: 'new-secret' }, 'u1')
+    );
+
+    expect(upDataUser).toHaveBeenCalledWith({
+      _id: 'u1',
+      name: 'Ann',
+      password: 'new-secret',
+      currentPassword: 'old-secret',
+      foto: undefined
+    });
+  });
+
+  it('shows an error and stays on the form when the current password is wrong', async () => {
+    vi.spyOn(DataService, 'upDataUser').mockRejectedValue(new ApiError(403, 'wrong'));
+    const form = formWith({ name: 'Ann', currentPassword: 'nope', password: 'new-secret' }, 'u1');
+    form.insertAdjacentHTML('beforeend', '<div class="form-error"></div>');
+    window.location.hash = '#change';
+
+    await changeUser(form);
+
+    expect(form.querySelector('.form-error')?.textContent).toBe(ERRORSFORM.wrongPassword);
+    expect(window.location.hash).toBe('#change');
   });
 });
 
