@@ -14,10 +14,7 @@ export async function changeUser(form: HTMLFormElement): Promise<void> {
     foto: file ? await DataService.uploadUserImg(file) : undefined
   });
 
-  if (userId === DataService.getCurrent()?._id) {
-    DataService.installCurrentUser(toCurrentUser(user));
-    window.location.hash = '#current';
-  } else {
-    window.location.hash = '#all';
-  }
+  // The server only lets people change their own profile
+  DataService.installCurrentUser(toCurrentUser(user));
+  window.location.hash = '#current';
 }

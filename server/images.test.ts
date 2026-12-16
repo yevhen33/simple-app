@@ -67,10 +67,10 @@ describe('image endpoints', () => {
     const file = path.join(app.uploadsDir, 'user-filter.png');
     const original = await pngBuffer();
     await writeFile(file, original);
+    const { agent } = await signUp(app);
+    await agent.post('/api/new-post').field('imageSrc', 'user-filter.png');
 
-    const res = await (
-      await signUp(app)
-    ).agent
+    const res = await agent
       .post('/api/img-filter-add')
       .field('imgSrc', 'user-filter.png')
       .field('imgFilter', 'invert');
@@ -97,6 +97,7 @@ describe('image endpoints', () => {
   it('deletes only files inside uploads', async () => {
     const { agent } = await signUp(app);
     await writeFile(path.join(app.uploadsDir, 'user-del.png'), 'x');
+    await agent.post('/api/new-post').field('imageSrc', 'user-del.png');
     const ok = await agent.delete('/api/delete-img').field('img', 'user-del.png');
     expect(ok.status).toBe(200);
 
