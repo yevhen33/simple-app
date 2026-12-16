@@ -1,8 +1,12 @@
+@use '../base/variables' as *;
+
 .pagination {
   &-content {
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
     align-items: center;
+    row-gap: 8px;
   }
   &-item {
     font-size: 16px;
@@ -31,8 +35,10 @@
 }
 .pagination-filter {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-start;
   align-items: flex-end;
+  row-gap: 8px;
   & span {
     font-size: 18px;
     font-weight: 600;

@@ -1,28 +1,46 @@
+@use '../base/variables' as *;
+
 .chats {
   .wrapper {
     display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    height: 100%;
+    flex-direction: column;
+    gap: 24px;
     width: 100%;
+    @include from(lg) {
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0;
+      height: 100%;
+    }
   }
   .video {
-    width: 50%;
-    height: 100%;
+    width: 100%;
     display: flex;
     justify-content: space-around;
     align-items: center;
     flex-wrap: wrap;
+    gap: 12px;
+    padding: 0 $gutter;
+    @include from(lg) {
+      width: 50%;
+      height: 100%;
+      padding: 0;
+    }
     & video {
       border-radius: 18px;
-      width: 300px;
+      width: min(300px, 100%);
       box-shadow: 0px 0px 15px rgba(43, 43, 43, 0.6);
     }
   }
   .chat {
-    width: 50%;
-    padding: 0 5%;
-    height: 100%;
+    width: 100%;
+    padding: 0 $gutter;
+    @include from(lg) {
+      width: 50%;
+      padding: 0 5%;
+      height: 100%;
+    }
     &-container {
       width: 100%;
       display: flex;
@@ -46,6 +64,8 @@
     &-message {
       position: relative;
       width: max-content;
+      max-width: 85%;
+      overflow-wrap: anywhere;
       text-align: left;
       padding: 12px;
       background: #8484841e;
@@ -80,17 +100,29 @@
       display: flex;
       justify-content: center;
       align-items: center;
-      padding: 0 10%;
+      gap: 12px;
+      padding: 0 $gutter;
       background: #fff;
+      @include from(md) {
+        padding: 0 10%;
+      }
       &_name {
+        // The message input needs the room on phones; own messages are already set apart
+        display: none;
         padding: 14px 24px;
         background: #daf3f3;
         border-radius: 18px;
         font-size: 16px;
         font-weight: 600;
+        @include from(md) {
+          display: block;
+        }
       }
       &_wrapper {
-        width: 80%;
+        width: 100%;
+        @include from(md) {
+          width: 80%;
+        }
         & .form-chat {
           position: relative;
           display: flex;
@@ -104,7 +136,10 @@
           }
           & .form-input_chat {
             width: 100%;
-            margin: 12px 24px 24px;
+            margin: 12px 12px 24px 0;
+            @include from(md) {
+              margin: 12px 24px 24px;
+            }
             & input {
               padding: 12px;
               border-radius: 18px;

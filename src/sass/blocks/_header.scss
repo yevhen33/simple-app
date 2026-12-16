@@ -15,14 +15,44 @@ header {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 12px;
     padding: 12px 0;
+    & .btn-exit {
+      flex-shrink: 0;
+      font-size: 14px;
+      padding: 8px 16px;
+      @include from(md) {
+        font-size: 18px;
+        padding: 12px 24px;
+      }
+    }
     & nav {
       display: flex;
       justify-content: flex-start;
       align-items: center;
+      // On phones the links scroll sideways so Exit always stays on screen
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-bottom: 6px;
+      // Fades the cut-off edge, a hint that more links are a swipe away
+      mask-image: linear-gradient(to right, #000 85%, transparent);
+      @include from(md) {
+        mask-image: none;
+      }
+      &::-webkit-scrollbar {
+        display: none;
+      }
       & a {
         margin-right: 18px;
+        flex-shrink: 0;
+        white-space: nowrap;
+        font-size: 14px;
         font-weight: 600;
+        @include from(md) {
+          font-size: 16px;
+        }
         color: $colorBtn;
         text-transform: uppercase;
         position: relative;
