@@ -3,6 +3,7 @@ import type { FeedPost } from '../../../types.ts';
 import { DataService } from '../../services/dataService.ts';
 import { PostService } from '../../services/post-service/postService.ts';
 import { allUsersPage } from './allUsersPage.ts';
+import { changeUser } from './changeUserPage.ts';
 import { feedPosts } from './feedPostsPage.ts';
 import { getPageItemsForTest } from './paginationTestHelper.ts';
 
@@ -66,18 +67,38 @@ describe('paginationView', () => {
 });
 
 describe('allUsersPage', () => {
-  it('lists another user without Change or Delete buttons', () => {
-    const card = allUsersPage({
-      _id: 'u2',
-      login: 'bob@example.com',
-      name: 'Bob',
+  it('shows only the name and photo, without buttons, login or id', () => {
+    const card = allUsersPage({ _id: 'u2', name: 'Bob', foto: '' });
+
+    expect(card.textContent?.trim()).toBe('Bob');
+    expect(card.querySelector('button')).toBeNull();
+    expect(card.innerHTML).not.toContain('u2');
+  });
+
+  it('escapes the name', () => {
+    const card = allUsersPage({ _id: 'u2', name: XSS, foto: '' });
+    expect(card.querySelector('img[onerror]')).toBeNull();
+  });
+});
+
+describe('changeUser page', () => {
+  it("shows the error page for someone else's profile", async () => {
+    vi.spyOn(DataService, 'findUserID').mockResolvedValue({ _id: 'u2', name: 'Bob', foto: '' });
+    const page = await changeUser('u2', DataService);
+    expect(page.classList.contains('err')).toBe(true);
+  });
+
+  it('shows the form for your own profile', async () => {
+    vi.spyOn(DataService, 'findUserID').mockResolvedValue({
+      _id: 'u1',
+      login: 'a@b.c',
+      name: 'Ann',
       foto: '',
       gender: '',
       date: '',
-      created: '2026-01-01T00:00:00Z'
+      created: ''
     });
-
-    expect(card.textContent).toContain('Bob');
-    expect(card.querySelector('button')).toBeNull();
+    const page = await changeUser('u1', DataService);
+    expect(page.querySelector('form#user-change')).not.toBeNull();
   });
 });

@@ -8,7 +8,8 @@ import type {
   PostFilter,
   PostWithAuthor,
   PostWithLikes,
-  User
+  User,
+  UserPreview
 } from '../../types.ts';
 
 export class ApiError extends Error {
@@ -196,10 +197,13 @@ export const DataService = {
   // ---------- users ----------
   /** Ends the server session; local state is cleared separately by `clearSession`. */
   signOut: () => sendRequest<string>('/logout', 'POST'),
-  getUsersList: () => sendRequest<User[]>('/get-users-list', 'GET'),
+  /** Public profiles only: name and photo. */
+  getUsersList: () => sendRequest<UserPreview[]>('/get-users-list', 'GET'),
   findUser: (params: { login: string; password: string }) =>
     sendRequest<User | false>('/get-user', 'POST', params),
-  findUserID: (id: string) => sendRequest<User | false>('/get-user-id', 'POST', { _id: id }),
+  /** The full profile for yourself; for anyone else only name and photo. */
+  findUserID: (id: string) =>
+    sendRequest<User | UserPreview | false>('/get-user-id', 'POST', { _id: id }),
   addNewUser: (user: NewUser) => sendRequest<User>('/new-user', 'POST', { ...user }),
   deleteUser: (id: string) => sendRequest<string>('/delete-user', 'DELETE', { _id: id }),
   upDataUser: (user: UserChanges) => sendRequest<User>('/change-user', 'POST', { ...user }),

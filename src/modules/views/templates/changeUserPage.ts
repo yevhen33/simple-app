@@ -5,7 +5,8 @@ import { changeContent } from './form-content/formChange.ts';
 
 export async function changeUser(userId: string, Data: DataServiceType): Promise<HTMLElement> {
   const user = await Data.findUserID(userId);
-  if (!user) return errorPage();
+  // Only your own full profile comes back, and only your own can be changed
+  if (!user || !('login' in user)) return errorPage();
 
   const wrapper = document.createElement('div');
   wrapper.id = 'wrapperChange';
