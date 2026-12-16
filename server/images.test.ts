@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Jimp } from 'jimp';
 import { describe, expect, it } from 'vitest';
@@ -9,8 +9,17 @@ import { setupTestApp, signUp } from './test/setup.ts';
 
 const app = setupTestApp();
 
-async function pngBuffer(): Promise<Buffer> {
-  return new Jimp({ width: 4, height: 4, color: 0xff0000ff }).getBuffer('image/png');
+async function pngBuffer(width = 4, height = 4): Promise<Buffer> {
+  return new Jimp({ width, height, color: 0xff0000ff }).getBuffer('image/png');
+}
+
+/** A tiny PNG whose header claims 30000×30000 pixels: decoding it would need gigabytes. */
+async function decompressionBomb(): Promise<Buffer> {
+  const png = await pngBuffer();
+  // IHDR width and height live at bytes 16–23
+  png.writeUInt32BE(30_000, 16);
+  png.writeUInt32BE(30_000, 20);
+  return png;
 }
 
 describe('resolveUpload', () => {
@@ -103,5 +112,68 @@ describe('image endpoints', () => {
 
     const traversal = await agent.delete('/api/delete-img').field('img', '../package.json');
     expect(traversal.status).toBe(404);
+  });
+
+  it('refuses uploads with huge dimensions and keeps no file', async () => {
+    const before = await readdir(app.uploadsDir);
+    const res = await app.request
+      .post('/api/upload-img')
+      .attach('foto', await decompressionBomb(), {
+        filename: 'bomb.png',
+        contentType: 'image/png'
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/at most 4000/);
+    expect(await readdir(app.uploadsDir)).toEqual(before);
+  });
+
+  it('refuses uploads that are not really images', async () => {
+    const res = await app.request
+      .post('/api/upload-img')
+      .attach('foto', Buffer.from('not an image'), { filename: 'x.png', contentType: 'image/png' });
+    expect(res.status).toBe(400);
+  });
+
+  it('refuses to filter an image with huge dimensions', async () => {
+    const file = path.join(app.uploadsDir, 'user-bomb.png');
+    const bomb = await decompressionBomb();
+    await writeFile(file, bomb);
+    const { agent } = await signUp(app);
+    await agent.post('/api/new-post').field('imageSrc', 'user-bomb.png');
+
+    const res = await agent
+      .post('/api/img-filter-add')
+      .field('imgSrc', 'user-bomb.png')
+      .field('imgFilter', 'blur');
+
+    expect(res.status).toBe(400);
+    expect((await readFile(file)).equals(bomb)).toBe(true);
+    expect((await agent.get('/api/me')).status).toBe(200);
+  });
+
+  it('keeps answering other requests while a filter runs', async () => {
+    const file = path.join(app.uploadsDir, 'user-big.png');
+    await writeFile(file, await pngBuffer(1500, 1500));
+    const { agent } = await signUp(app);
+    await agent.post('/api/new-post').field('imageSrc', 'user-big.png');
+
+    const finished: string[] = [];
+    const filter = agent
+      .post('/api/img-filter-add')
+      .field('imgSrc', 'user-big.png')
+      .field('imgFilter', 'blur')
+      .then(res => {
+        finished.push('filter');
+        return res;
+      });
+    // Give the filter request a head start so it is already being processed
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const me = await agent.get('/api/me');
+    finished.push('me');
+
+    expect(me.status).toBe(200);
+    expect((await filter).status).toBe(200);
+    expect(finished).toEqual(['me', 'filter']);
   });
 });

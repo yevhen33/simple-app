@@ -5,10 +5,10 @@ import express, {
   type RequestHandler,
   type Response
 } from 'express';
-import { Jimp } from 'jimp';
 import mongoose from 'mongoose';
 import multer from 'multer';
-import { imageFilters, isImageFilterName } from './imageFilters.ts';
+import { isImageFilterName } from './imageFilters.ts';
+import { applyFilterInWorker } from './lib/applyFilter.ts';
 import {
   createRateLimiter,
   currentUserId,
@@ -19,6 +19,7 @@ import {
   type SessionEnded
 } from './lib/auth.ts';
 import { HttpError } from './lib/httpError.ts';
+import { assertImageWithinLimits } from './lib/imageLimits.ts';
 import { checkPassword, hashPassword } from './lib/password.ts';
 import { createUploader, removeUpload, resolveUpload } from './lib/uploads.ts';
 import { Comment } from './models/Comment.ts';
@@ -254,8 +255,14 @@ export function createApp({
   });
 
   // Registration uploads the photo before the account exists, so this stays public
-  api.post('/upload-img', anonymousUploadLimiter, upload.single('foto'), (req, res) => {
+  api.post('/upload-img', anonymousUploadLimiter, upload.single('foto'), async (req, res) => {
     if (!req.file) throw new HttpError(400, 'No image uploaded');
+    try {
+      await assertImageWithinLimits(req.file.path);
+    } catch (error) {
+      await removeUpload(uploadsDir, req.file.filename);
+      throw error;
+    }
     res.json(req.file.filename);
   });
 
@@ -292,11 +299,8 @@ export function createApp({
     if (!filePath) throw new HttpError(400, 'Invalid image');
     await requireOwnImage(req, filePath);
 
-    const image = await Jimp.read(filePath).catch(() => {
-      throw new HttpError(404, 'Image not found');
-    });
-    imageFilters[body.imgFilter](image);
-    await image.write(filePath as `${string}.${string}`);
+    await assertImageWithinLimits(filePath);
+    await applyFilterInWorker({ filePath, filter: body.imgFilter });
     res.json('image processed');
   });
 
