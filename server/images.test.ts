@@ -103,15 +103,45 @@ describe('image endpoints', () => {
     expect(traversal.status).toBe(400);
   });
 
-  it('deletes only files inside uploads', async () => {
-    const { agent } = await signUp(app);
+  it('deletes your photo, clears it from the profile, and only inside uploads', async () => {
     await writeFile(path.join(app.uploadsDir, 'user-del.png'), 'x');
-    await agent.post('/api/new-post').field('imageSrc', 'user-del.png');
+    const { agent } = await signUp(app, { foto: 'user-del.png' });
     const ok = await agent.delete('/api/delete-img').field('img', 'user-del.png');
     expect(ok.status).toBe(200);
+    expect(existsSync(path.join(app.uploadsDir, 'user-del.png'))).toBe(false);
+    expect((await agent.get('/api/me')).body.foto).toBe('');
 
     const traversal = await agent.delete('/api/delete-img').field('img', '../package.json');
     expect(traversal.status).toBe(404);
+  });
+
+  it('refuses to delete the image of a post', async () => {
+    const { agent } = await signUp(app);
+    await writeFile(path.join(app.uploadsDir, 'user-post-img.png'), 'x');
+    await agent.post('/api/new-post').field('imageSrc', 'user-post-img.png');
+
+    const res = await agent.delete('/api/delete-img').field('img', 'user-post-img.png');
+
+    expect(res.status).toBe(409);
+    expect(existsSync(path.join(app.uploadsDir, 'user-post-img.png'))).toBe(true);
+  });
+
+  it.each([
+    ['an SVG', '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>', 'image/png'],
+    ['a GIF', 'GIF89a\x01\x00\x01\x00\x00\x00\x00', 'image/png']
+  ])('refuses %s uploaded as PNG', async (_name, content, contentType) => {
+    const res = await app.request
+      .post('/api/upload-img')
+      .attach('foto', Buffer.from(content, 'latin1'), { filename: 'x.png', contentType });
+    expect(res.status).toBe(400);
+  });
+
+  it('refuses a real PNG declared as JPEG', async () => {
+    const res = await app.request
+      .post('/api/upload-img')
+      .attach('foto', await pngBuffer(), { filename: 'x.jpg', contentType: 'image/jpeg' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/does not match/);
   });
 
   it('refuses uploads with huge dimensions and keeps no file', async () => {

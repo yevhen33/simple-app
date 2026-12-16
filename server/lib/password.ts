@@ -15,6 +15,24 @@ export function requireValidNewPassword(password: string): void {
   }
 }
 
+/**
+ * Compared against when the login is unknown, so a wrong login takes as long as a
+ * wrong password and response times do not reveal which accounts exist.
+ */
+const DUMMY_HASH = bcrypt.hashSync('no-such-user', SALT_ROUNDS);
+
+/** Checks a login attempt; `stored` is undefined when no account has that login. */
+export async function checkLogin(
+  password: string,
+  stored: string | undefined
+): Promise<PasswordCheck> {
+  if (stored === undefined) {
+    await bcrypt.compare(password, DUMMY_HASH);
+    return { ok: false, needsRehash: false };
+  }
+  return checkPassword(password, stored);
+}
+
 export function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, SALT_ROUNDS);
 }
