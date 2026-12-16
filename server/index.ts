@@ -24,7 +24,8 @@ const app = createApp({
   sessionMiddleware,
   // `io` is created below from this app's server; sign-outs only happen once it is listening
   onSessionEnded: ended => endSockets(io, ended),
-  trustProxy: config.trustProxy
+  trustProxy: config.trustProxy,
+  hsts: config.isProduction && config.secureCookie
 });
 const httpServer = createServer(app);
 const io = attachSocket(httpServer, sessionMiddleware);

@@ -5,20 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>App</title>
     <meta name="description" content="" />
-    <script>
-      // Runs before the CSS loads so the page never flashes the wrong theme (see themeService.ts)
-      (function () {
-        var theme = 'system';
-        try {
-          var stored = localStorage.getItem('theme');
-          if (stored === 'light' || stored === 'dark') theme = stored;
-        } catch (err) {
-          // Storage can be blocked (privacy settings); following the OS is the right fallback
-          theme = 'system';
-        }
-        document.documentElement.dataset.theme = theme;
-      })();
-    </script>
+    <!-- Classic (not module) script: runs before the CSS loads, and fits the CSP (no inline code) -->
+    <script src="/theme-init.js"></script>
     <link rel="icon" href="/favicon.ico" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

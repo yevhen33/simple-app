@@ -23,6 +23,7 @@ import {
 } from './lib/auth.ts';
 import { HttpError } from './lib/httpError.ts';
 import { assertImageWithinLimits } from './lib/imageLimits.ts';
+import { securityHeaders } from './lib/securityHeaders.ts';
 import { checkPassword, hashPassword, requireValidNewPassword } from './lib/password.ts';
 import { createUploader, removeUpload, resolveUpload } from './lib/uploads.ts';
 import { Comment } from './models/Comment.ts';
@@ -40,6 +41,8 @@ export interface AppOptions {
   trustProxy?: boolean | number;
   /** Per-IP limit for login, registration and uploads by anonymous visitors (each counted apart). */
   authRateLimit?: RateLimitOptions;
+  /** Send Strict-Transport-Security; only behind HTTPS in production. */
+  hsts?: boolean;
   /** Per-user limit for uploads by signed-in users. */
   userUploadRateLimit?: RateLimitOptions;
   /** Called after a logout or account deletion, so open chat sockets can be closed too. */
@@ -243,9 +246,12 @@ export function createApp({
   trustProxy,
   authRateLimit = DEFAULT_AUTH_RATE_LIMIT,
   userUploadRateLimit = DEFAULT_USER_UPLOAD_RATE_LIMIT,
+  hsts = false,
   onSessionEnded
 }: AppOptions): express.Express {
   const app = express();
+  app.disable('x-powered-by');
+  app.use(securityHeaders({ hsts }));
   if (trustProxy !== undefined) app.set('trust proxy', trustProxy);
   const upload = createUploader(uploadsDir);
   const api = express.Router();
