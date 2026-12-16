@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Comment } from './models/Comment.ts';
-import { setupTestApp, signUp, type Agent } from './test/setup.ts';
+import { placeUpload, setupTestApp, signUp, type Agent } from './test/setup.ts';
 
 const app = setupTestApp();
 let userId: string;
@@ -17,7 +17,7 @@ beforeEach(async () => {
   const signedIn = await signUp(app);
   ann = signedIn.agent;
   userId = signedIn.user._id;
-  const post = await ann.post('/api/new-post').field('imageSrc', 'p.png');
+  const post = await ann.post('/api/new-post').field('imageSrc', await placeUpload(app, 'p.png'));
   postId = post.body._id;
 });
 

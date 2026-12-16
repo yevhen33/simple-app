@@ -4,7 +4,7 @@ import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Comment } from './models/Comment.ts';
 import { Post } from './models/Post.ts';
-import { setupTestApp, signUp, type Agent } from './test/setup.ts';
+import { placeUpload, setupTestApp, signUp, type Agent } from './test/setup.ts';
 
 const app = setupTestApp();
 let userId: string;
@@ -15,7 +15,7 @@ async function createPost(title: string, created?: Date) {
     .post('/api/new-post')
     .field('titlePost', title)
     .field('descriptionPost', `About ${title}`)
-    .field('imageSrc', `${title}.png`);
+    .field('imageSrc', await placeUpload(app, `${title}.png`));
   if (created) await Post.findByIdAndUpdate(res.body._id, { created });
   return res.body as { _id: string; user: { name: string } };
 }
@@ -57,7 +57,7 @@ describe('posts API', () => {
   it('counts and lists only my posts', async () => {
     await createPost('mine');
     const bob = await signUp(app, { login: 'bob@example.com', name: 'Bob' });
-    await bob.agent.post('/api/new-post').field('imageSrc', 'bob.png');
+    await bob.agent.post('/api/new-post').field('imageSrc', await placeUpload(app, 'bob.png'));
 
     const count = await ann.post('/api/get-count-my-posts').field('_id', userId);
     expect(count.body).toBe(1);
@@ -120,7 +120,9 @@ describe('posts API', () => {
 
   it('deleting a user removes their posts, comments and likes elsewhere', async () => {
     const bob = await signUp(app, { login: 'bob@example.com', name: 'Bob' });
-    const bobPost = await bob.agent.post('/api/new-post').field('imageSrc', 'bob.png');
+    const bobPost = await bob.agent
+      .post('/api/new-post')
+      .field('imageSrc', await placeUpload(app, 'bob.png'));
     await createPost('ann-post');
     await Post.findByIdAndUpdate(bobPost.body._id, { likes: [userId] });
     await Comment.create({ content: 'nice one', author: userId, post: bobPost.body._id });

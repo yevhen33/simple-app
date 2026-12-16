@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Comment } from './models/Comment.ts';
 import { Post } from './models/Post.ts';
 import { User } from './models/User.ts';
-import { registerUser, setupTestApp, signUp, type Agent } from './test/setup.ts';
+import { placeUpload, registerUser, setupTestApp, signUp, type Agent } from './test/setup.ts';
 
 const app = setupTestApp();
 
@@ -30,6 +30,8 @@ async function writePng(name: string): Promise<string> {
 }
 
 beforeEach(async () => {
+  await placeUpload(app, ANN_PHOTO);
+  await placeUpload(app, ANN_POST_IMAGE);
   ({
     agent: ann,
     user: { _id: annId }
@@ -157,6 +159,7 @@ describe('images: only your own', () => {
     const newPost = await bob.post('/api/new-post').field('imageSrc', ANN_POST_IMAGE);
     expect(newPost.status).toBe(403);
 
+    await placeUpload(app, 'user-bob.png');
     const bobPostId = (await bob.post('/api/new-post').field('imageSrc', 'user-bob.png')).body._id;
     const editPost = await bob
       .post('/api/edit-post')
@@ -209,6 +212,7 @@ describe('images: only your own', () => {
   });
 
   it('registration with a fresh upload still works', async () => {
+    await placeUpload(app, 'user-eve.png');
     const user = await registerUser(app.request, {
       login: 'eve@example.com',
       foto: 'user-eve.png'

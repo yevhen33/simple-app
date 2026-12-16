@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import express, {
   type NextFunction,
@@ -171,17 +172,31 @@ async function requireOwnImage(req: Request, filePath: string): Promise<void> {
   if (!owned) throw new HttpError(403, FORBIDDEN);
 }
 
+/** Generated upload names, optionally with the "uploads/" prefix older records carry. */
+const UPLOAD_NAME = /^(uploads\/)?[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
+
 /**
- * Refuses to point a photo or post at an upload someone else already uses;
- * otherwise referencing it would make it "yours" and open it to filters and deletion.
+ * A photo or post image must be a file in our uploads folder: browsers load the value
+ * as an <img src>, so an external URL would leak every viewer's IP to a third party.
+ * Also refuses an upload someone else already uses; otherwise referencing it would
+ * make it "yours" and open it to filters and deletion.
+ * Empty means "no image" and is allowed only when `allowEmpty` is set.
  */
-async function requireUnclaimedImage(
+async function requireUsableUpload(
   uploadsDir: string,
   value: string | undefined,
-  userId: string | null
+  userId: string | null,
+  { allowEmpty }: { allowEmpty: boolean }
 ): Promise<void> {
-  const filePath = value ? resolveUpload(uploadsDir, value) : null;
-  if (!filePath) return;
+  if (value === undefined) return;
+  if (value === '') {
+    if (allowEmpty) return;
+    throw new HttpError(400, 'Image is required');
+  }
+  const filePath = UPLOAD_NAME.test(value) ? resolveUpload(uploadsDir, value) : null;
+  if (!filePath || !existsSync(filePath)) {
+    throw new HttpError(400, 'Image must be a file uploaded to this site');
+  }
   const stored = { $in: storedNames(filePath) };
   const claimed =
     (await User.exists({ _id: { $ne: userId }, foto: stored }).collation(CASE_INSENSITIVE)) ??
@@ -222,7 +237,9 @@ export function createApp({
     const login = requireString(body, 'login').trim().toLowerCase();
     if (await User.exists({ login }).collation(CASE_INSENSITIVE))
       throw new HttpError(409, 'User already exists');
-    await requireUnclaimedImage(uploadsDir, optionalString(body, 'foto'), null);
+    await requireUsableUpload(uploadsDir, optionalString(body, 'foto'), null, {
+      allowEmpty: true
+    });
 
     const user = await User.create({
       ...pickStrings(body, EDITABLE_USER_FIELDS),
@@ -355,7 +372,7 @@ export function createApp({
     const id = requireString(body, '_id');
     requireSelf(req, id);
     const update: Record<string, string> = pickStrings(body, EDITABLE_USER_FIELDS);
-    await requireUnclaimedImage(uploadsDir, update.foto, id);
+    await requireUsableUpload(uploadsDir, update.foto, id, { allowEmpty: true });
     const password = optionalString(body, 'password');
     if (password) update.password = await hashPassword(password);
 
@@ -372,7 +389,9 @@ export function createApp({
   // ---------- posts ----------
   api.post('/new-post', upload.none(), async (req, res) => {
     const body = fields(req);
-    await requireUnclaimedImage(uploadsDir, optionalString(body, 'imageSrc'), currentUserId(req));
+    await requireUsableUpload(uploadsDir, requireString(body, 'imageSrc'), currentUserId(req), {
+      allowEmpty: false
+    });
     const post = await Post.create({
       ...pickStrings(body, EDITABLE_POST_FIELDS),
       imageSrc: requireString(body, 'imageSrc'),
@@ -430,7 +449,9 @@ export function createApp({
     const body = fields(req);
     const update = pickStrings(body, EDITABLE_POST_FIELDS);
     const own = await findOwnPost(req, requireString(body, '_id'));
-    await requireUnclaimedImage(uploadsDir, update.imageSrc, currentUserId(req));
+    await requireUsableUpload(uploadsDir, update.imageSrc, currentUserId(req), {
+      allowEmpty: false
+    });
     const previous = await Post.findByIdAndUpdate(own._id, update);
     if (!previous) throw new HttpError(404, 'Post not found');
     // Compare files, not strings: "uploads/x.png" and "x.png" are the same upload

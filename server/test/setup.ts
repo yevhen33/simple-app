@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MongoMemoryServer } from 'mongodb-memory-server';
@@ -61,6 +61,12 @@ export async function registerUser(
   for (const [key, value] of Object.entries(fields)) req.field(key, value);
   const res = await req;
   return res.body as { _id: string; login: string; name: string };
+}
+
+/** Puts a file into the uploads folder, as `/api/upload-img` would; returns the stored name. */
+export async function placeUpload(ctx: TestApp, name: string): Promise<string> {
+  await writeFile(path.join(ctx.uploadsDir, name), 'image');
+  return name;
 }
 
 /** Registers a user and returns a client that keeps their session cookie. */
