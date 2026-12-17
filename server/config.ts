@@ -63,8 +63,20 @@ function publicUrl(): string {
   return `http://localhost:${port}`;
 }
 
+/** Logins, sign-ups and anonymous uploads allowed per IP in 15 minutes (each counted apart). */
+function authRateLimit(): number {
+  const raw = process.env.AUTH_RATE_LIMIT;
+  if (!raw) return 20;
+  const limit = Number(raw);
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new Error('AUTH_RATE_LIMIT must be a whole number above 0');
+  }
+  return limit;
+}
+
 export const config = {
   port,
+  authRateLimit: authRateLimit(),
   mongoUri: process.env.MONGODB_URI ?? 'mongodb://localhost:27017/myapp',
   // Kept outside the image (a volume) in Docker; a temporary folder in the e2e tests
   uploadsDir: process.env.UPLOADS_DIR

@@ -22,6 +22,7 @@ import {
   requireString
 } from '../lib/requests.ts';
 import { removeUpload } from '../lib/uploads.ts';
+import { ChatMessage } from '../models/ChatMessage.ts';
 import { Comment } from '../models/Comment.ts';
 import { Post } from '../models/Post.ts';
 import { User } from '../models/User.ts';
@@ -132,6 +133,7 @@ export function userRoutes(context: RouteContext): Router {
     const ownComments = await Comment.find({ author: user._id, parentId: { $in: [null, ''] } });
     await Comment.deleteMany({ parentId: { $in: ownComments.map(c => c._id.toString()) } });
     await Comment.deleteMany({ author: user._id });
+    await ChatMessage.deleteMany({ author: user._id });
     await Post.updateMany({ likes: user._id }, { $pull: { likes: user._id } });
     await Comment.updateMany({ likes: user._id }, { $pull: { likes: user._id } });
     await removeUpload(uploadsDir, user.photo);

@@ -6,7 +6,10 @@ interface ChatUser {
 }
 
 export interface ChatMessage extends ChatUser {
+  _id: string;
   message: string;
+  /** ISO date. */
+  created: string;
 }
 
 interface ServerToClientEvents {

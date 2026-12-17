@@ -17,6 +17,8 @@ process.env.SESSION_SECRET ??= 'e2e-session-secret';
 process.env.SECURE_COOKIE = 'false';
 // Two browsers on one machine find each other without a STUN server
 process.env.STUN_URLS = '';
+// Every test signs up its own users from the same address
+process.env.AUTH_RATE_LIMIT = '1000';
 // The tests read confirmation links from here, as a user would from their inbox
 process.env.MAIL_OUTBOX_FILE = OUTBOX_FILE;
 await writeFile(OUTBOX_FILE, '');

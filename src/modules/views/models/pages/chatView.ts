@@ -106,6 +106,9 @@ class ChatView implements View {
       att: 'polite'
     });
     SocketService.chatMessage(messages, user._id, socket);
+    SocketService.chatHistory(messages, user._id).catch((err: unknown) =>
+      console.error('Loading the chat history failed', err)
+    );
 
     const formWrapper = elementCreate({ elem: 'div', class: 'chat-form' });
     formWrapper.append(

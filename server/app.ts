@@ -21,6 +21,7 @@ import { securityHeaders } from './lib/securityHeaders.ts';
 import { createUploader, removeUpload } from './lib/uploads.ts';
 import { Comment } from './models/Comment.ts';
 import { Post } from './models/Post.ts';
+import { chatRoutes } from './routes/chat.ts';
 import { commentRoutes } from './routes/comments.ts';
 import type { RouteContext } from './routes/context.ts';
 import { emailConfirmationRoutes } from './routes/emailConfirmations.ts';
@@ -133,7 +134,8 @@ export function createApp({
     userRoutes(context),
     uploadRoutes(context),
     postRoutes(context),
-    commentRoutes(context)
+    commentRoutes(context),
+    chatRoutes(context)
   );
   app.use('/api', api);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
