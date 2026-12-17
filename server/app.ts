@@ -18,16 +18,13 @@ import { logger } from './lib/logger.ts';
 import { mountPeerServer } from './lib/peerServer.ts';
 import { isDuplicateKeyError } from './lib/requests.ts';
 import { securityHeaders } from './lib/securityHeaders.ts';
-import { createUploader, removeUpload } from './lib/uploads.ts';
-import { Comment } from './models/Comment.ts';
-import { Post } from './models/Post.ts';
+import { createUploader } from './lib/uploads.ts';
 import { chatRoutes } from './routes/chat.ts';
 import { reportRoutes } from './routes/reports.ts';
+import { deletePostCascade } from './lib/accounts.ts';
 import { notificationRoutes } from './routes/notifications.ts';
-import { Notification } from './models/Notification.ts';
 import type { PushNotification } from './lib/notifications.ts';
 import { createModeration } from './lib/moderation.ts';
-import { deleteReportsFor } from './models/Report.ts';
 import { commentRoutes } from './routes/comments.ts';
 import type { RouteContext } from './routes/context.ts';
 import { emailConfirmationRoutes } from './routes/emailConfirmations.ts';
@@ -116,16 +113,6 @@ export function createApp({
   });
   if (trustProxy !== undefined) app.set('trust proxy', trustProxy);
 
-  async function deletePostCascade(postId: string): Promise<void> {
-    const post = await Post.findByIdAndDelete(postId);
-    if (!post) return;
-    const comments = await Comment.find({ post: post._id }, { _id: 1 });
-    await deleteReportsFor([post._id.toString(), ...comments.map(comment => String(comment._id))]);
-    await Notification.deleteMany({ post: post._id });
-    await Comment.deleteMany({ post: post._id });
-    await removeUpload(uploadsDir, post.imageSrc);
-  }
-
   const context: RouteContext = {
     uploadsDir,
     upload: createUploader(uploadsDir),
@@ -133,7 +120,7 @@ export function createApp({
     authRateLimit,
     userUploadRateLimit,
     onSessionEnded,
-    deletePostCascade,
+    deletePostCascade: postId => deletePostCascade(uploadsDir, postId),
     mailer,
     publicUrl,
     moderation: createModeration(adminEmails),
