@@ -1,3 +1,7 @@
+// Served from the app itself: loading it from Google would send every visitor's IP there
+import '@fontsource/montserrat/400.css';
+import '@fontsource/montserrat/600.css';
+import '@fontsource/montserrat/800.css';
 import './sass/style.scss';
 import { locationHandler } from './modules/router/router.ts';
 import { exitBtn } from './modules/services/form-service/auth/exitBtn.ts';

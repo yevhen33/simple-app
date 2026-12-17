@@ -218,7 +218,18 @@ test('two users chat and see each other on video', async ({ browser }) => {
 });
 
 test('signed out, the header offers only the theme toggle, and it works', async ({ page }) => {
+  // Nothing is loaded from other sites (the font is served by the app, #76)
+  const foreign: string[] = [];
+  page.on('request', request => {
+    if (!request.url().startsWith('http://localhost:5077/')) foreign.push(request.url());
+  });
   await page.goto('/#login');
+  await expect(page.locator('form#user-login')).toBeVisible();
+  // Runs in the browser; the e2e tsconfig has no DOM types
+  const fontLoaded = await page.evaluate("document.fonts.check('600 16px Montserrat')");
+  expect(fontLoaded).toBe(true);
+  expect(foreign).toEqual([]);
+
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
   await expect(page.locator('#exit-btn')).toBeHidden();
   await expect(page.locator('#nav-notifications')).toBeHidden();
