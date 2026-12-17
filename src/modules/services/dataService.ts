@@ -8,6 +8,8 @@ import type {
   PostFilter,
   PostWithAuthor,
   PostWithLikes,
+  Report,
+  ReportTarget,
   User,
   UserPreview
 } from '../../types.ts';
@@ -109,7 +111,8 @@ export function toCurrentUser(user: User): CurrentUser {
     login: user.login,
     name: user.name,
     photo: user.photo ?? '',
-    emailVerified: user.emailVerified !== false
+    emailVerified: user.emailVerified !== false,
+    isModerator: user.isModerator === true
   };
 }
 
@@ -318,6 +321,13 @@ export const DataService = {
   countCommentsPost: (postId: string) =>
     sendRequest<number>(`/posts/${id(postId)}/comments/count`, 'GET'),
   deleteComment: (commentId: string) => sendRequest<null>(`/comments/${id(commentId)}`, 'DELETE'),
+  report: (target: ReportTarget, targetId: string, reason: string) =>
+    sendRequest<{ _id: string }>('/reports', 'POST', { target, id: targetId, reason }),
+  /** Moderators only. */
+  getReports: (page: number) =>
+    sendRequest<Report[]>(`/reports${pageQuery({ page, limit: LIST_PAGE_SIZE })}`, 'GET'),
+  closeReport: (reportId: string) =>
+    sendRequest<{ status: string }>(`/reports/${id(reportId)}`, 'PATCH', { status: 'closed' }),
   findCommentID: (commentId: string) =>
     orNull(sendRequest<Comment>(`/comments/${id(commentId)}`, 'GET')),
   editComment: (commentId: string, content: string) =>

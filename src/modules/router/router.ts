@@ -46,5 +46,8 @@ export async function locationHandler(): Promise<void> {
   }
   // A newer navigation started while this page was loading
   if (current !== renderId) return;
-  qs(document, '#root').replaceChildren(...confirmBanner(DataService.getCurrent()), page);
+  const user = DataService.getCurrent();
+  qs(document, '#root').replaceChildren(...confirmBanner(user), page);
+  const moderationLink = document.querySelector<HTMLElement>('#nav-moderation');
+  if (moderationLink) moderationLink.hidden = !user?.isModerator;
 }

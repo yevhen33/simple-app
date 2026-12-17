@@ -3,6 +3,7 @@ import type { Multer } from 'multer';
 import type { RateLimitOptions, SessionEnded } from '../lib/auth.ts';
 import type { IceConfig } from '../lib/iceServers.ts';
 import type { Mailer } from '../lib/mail.ts';
+import type { Moderation } from '../lib/moderation.ts';
 
 /** What the route modules share; built once in createApp. */
 export interface RouteContext {
@@ -15,6 +16,7 @@ export interface RouteContext {
   mailer: Mailer;
   /** Base of links in emails, without a trailing slash. */
   publicUrl: string;
+  moderation: Moderation;
   /** Deletes a post with its comments and image; also used by account deletion. */
   deletePostCascade: (postId: string) => Promise<void>;
 }

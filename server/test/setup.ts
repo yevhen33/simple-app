@@ -26,7 +26,7 @@ export interface TestApp {
 }
 
 /** Starts an in-memory MongoDB and a fresh app per test file; wipes data after each test. */
-export function setupTestApp() {
+export function setupTestApp({ adminEmails = [] }: { adminEmails?: string[] } = {}) {
   const ctx = { outbox: [] } as unknown as TestApp;
   let mongo: MongoMemoryServer;
 
@@ -44,7 +44,8 @@ export function setupTestApp() {
           ctx.outbox.push(email);
         }
       },
-      publicUrl: 'https://app.example'
+      publicUrl: 'https://app.example',
+      adminEmails
     });
     ctx.request = supertest(ctx.app);
   });

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { lastEmailedLink } from './outbox.ts';
+import { lastEmailedLink, MODERATOR_LOGIN } from './outbox.ts';
 
 const PHOTO = path.join(import.meta.dirname, 'photo.png');
 const PASSWORD = 'secret123';
@@ -121,6 +121,50 @@ test("opens another user's profile from the feed", async ({ browser }) => {
   await expect(bob.locator('.feed-post', { hasText: title })).toBeVisible();
   // Not Bob's post: no edit or delete
   await expect(bob.locator('[data-event=post-delete]')).toHaveCount(0);
+});
+
+/** The one moderator; signed up by whichever test needs it first, against the same server. */
+async function moderator(browser: Browser): Promise<Page> {
+  const page = await (await browser.newContext()).newPage();
+  const registered = await page.request.post('/api/users', {
+    multipart: { login: MODERATOR_LOGIN, name: 'Mod', password: PASSWORD }
+  });
+  expect([201, 409]).toContain(registered.status());
+  await logIn(page, MODERATOR_LOGIN);
+  if (registered.status() === 201) await confirmEmail(page, MODERATOR_LOGIN);
+  // The header is not clickable on the confirmation page yet (#51)
+  await page.goto('/#/');
+  return page;
+}
+
+test('a reported post is removed by a moderator', async ({ browser }) => {
+  const ann = await newUser(browser, 'Ann');
+  const title = `Spam ${Date.now()}`;
+  await ann.goto('/#post');
+  const form = ann.locator('form');
+  await form.locator('[name=title]').fill(title);
+  await form.locator('input[name=photo]').setInputFiles(PHOTO);
+  await form.locator('button.btn').click();
+  await expect(ann).toHaveURL(/#feed$/);
+
+  const bob = await newUser(browser, 'Bob');
+  await bob.goto('/#feed');
+  await expect(bob.locator('#nav-moderation')).toBeHidden();
+  const post = bob.locator('.feed-post', { hasText: title });
+  bob.once('dialog', dialog => dialog.accept('Selling things'));
+  await post.getByRole('button', { name: 'Report' }).click();
+  await expect(post.getByRole('button', { name: 'Reported' })).toBeDisabled();
+
+  const mod = await moderator(browser);
+  await mod.locator('#nav-moderation').click();
+  const report = mod.locator('.report', { hasText: title });
+  await expect(report).toContainText('Selling things');
+  await report.getByRole('button', { name: 'Delete post' }).click();
+  await expect(report).toContainText('Post deleted.');
+
+  // Ann is still on the feed: load it again
+  await ann.reload();
+  await expect(ann.locator('.feed-post', { hasText: title })).toHaveCount(0);
 });
 
 test('two users chat and see each other on video', async ({ browser }) => {

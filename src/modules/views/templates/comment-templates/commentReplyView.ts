@@ -4,6 +4,7 @@ import { escapeHtml } from '../../../helper/utils/escapeHtml.ts';
 import { profileLink } from '../../../helper/utils/profileLink.ts';
 import { NO_PHOTO } from '../../../helper/variables.ts';
 import { CommentService } from '../../../services/commentService.ts';
+import { canRemove } from '../../../services/moderation/reportButton.ts';
 import { commentReplyBottom } from './commentReplyBottom.ts';
 
 export class CommentReplyView {
@@ -47,7 +48,7 @@ export class CommentReplyView {
         <div class="comment-reply_text"><span>@${escapeHtml(this.replyTo)}</span> ${escapeHtml(content)}</div></div>`
     });
 
-    if (author._id === this.userID) wrapper.append(this.deleteButton(wrapper));
+    if (canRemove(author._id)) wrapper.append(this.deleteButton(wrapper));
     wrapper.append(commentReplyBottom(this.comment, this.userID));
     return wrapper;
   }

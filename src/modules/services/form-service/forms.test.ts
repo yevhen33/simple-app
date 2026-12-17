@@ -110,6 +110,17 @@ describe('change user form', () => {
   });
 });
 
+describe('change user form: moderators', () => {
+  it('stay moderators after editing their profile', async () => {
+    DataService.installCurrentUser({ ...ann, isModerator: true });
+    vi.spyOn(DataService, 'upDataUser').mockResolvedValue({ ...ann, name: 'Annie' });
+
+    await changeUser(formWith({ name: 'Annie' }, 'u1'));
+
+    expect(DataService.getCurrent()).toMatchObject({ name: 'Annie', isModerator: true });
+  });
+});
+
 describe('change user form: password', () => {
   it('sends the current password along with a new one', async () => {
     const upDataUser = vi.spyOn(DataService, 'upDataUser').mockResolvedValue(ann);

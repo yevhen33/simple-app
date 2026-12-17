@@ -171,8 +171,9 @@ describe('loadCurrentUser', () => {
       login: 'a@b.c',
       name: 'Ann',
       photo: 'user-1.png',
-      // A server without the field: counted as confirmed
-      emailVerified: true
+      // A server without the fields: counted as confirmed, not a moderator
+      emailVerified: true,
+      isModerator: false
     });
     expect(DataService.getCurrent()).toEqual(user);
   });

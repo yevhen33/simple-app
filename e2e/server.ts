@@ -6,7 +6,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { OUTBOX_FILE } from './outbox.ts';
+import { MODERATOR_LOGIN, OUTBOX_FILE } from './outbox.ts';
 
 const mongo = await MongoMemoryServer.create();
 process.env.MONGODB_URI = mongo.getUri('e2e');
@@ -19,6 +19,8 @@ process.env.SECURE_COOKIE = 'false';
 process.env.STUN_URLS = '';
 // Every test signs up its own users from the same address
 process.env.AUTH_RATE_LIMIT = '1000';
+// The moderator the tests sign in as
+process.env.ADMIN_EMAILS = MODERATOR_LOGIN;
 // The tests read confirmation links from here, as a user would from their inbox
 process.env.MAIL_OUTBOX_FILE = OUTBOX_FILE;
 await writeFile(OUTBOX_FILE, '');

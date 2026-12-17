@@ -2,6 +2,7 @@ import type { CommentWithAuthor } from '../../../../types.ts';
 import { elementCreate } from '../../../helper/utils/elementCreate.ts';
 import { getTimeDiff } from '../../../helper/utils/getTimeDiff.ts';
 import { CommentService } from '../../../services/commentService.ts';
+import { reportButton } from '../../../services/moderation/reportButton.ts';
 import { commentFormReplyView } from './commentFormReplyView.ts';
 
 export function commentBottom(
@@ -42,6 +43,7 @@ export function commentBottom(
     reply.closest(parentSelector)?.append(replyForm);
   });
   wrapper.append(reply);
+  if (comment.author._id !== userID) wrapper.append(reportButton('comment', comment._id));
 
   return wrapper;
 }

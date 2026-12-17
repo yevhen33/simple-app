@@ -10,6 +10,7 @@ import { forgotPassword, resetPassword } from '../views/models/pages/passwordRes
 import { userNewPost } from '../views/models/pages/newPostView.ts';
 import { postFeed } from '../views/models/pages/postFeedView.ts';
 import { profilePage } from '../views/models/pages/profileView.ts';
+import { moderationPage } from '../views/models/pages/moderationView.ts';
 import { registerPage } from '../views/models/pages/registerView.ts';
 import { allPage } from '../views/models/pages/userList.ts';
 import { currentUserPage, indexPage } from '../views/models/pages/userView.ts';
@@ -44,6 +45,7 @@ export const routes = new Map<string, Route>([
   ['current', route(currentUserPage, signedIn, 'Current', 'Current user Page')],
   ['all', route(allPage, signedIn, 'All users', 'All users Page')],
   ['user', route(profilePage, signedIn, 'Profile', 'A user profile and their posts')],
+  ['moderation', route(moderationPage, signedIn, 'Moderation', 'Reported posts and comments')],
   ['login', route(logInPage, anyone, 'Log in', 'Log in Page')],
   ['register', route(registerPage, anyone, 'Register', 'Register Page')],
   ['forgot', route(forgotPassword, anyone, 'Forgot password', 'Ask for a password reset link')],

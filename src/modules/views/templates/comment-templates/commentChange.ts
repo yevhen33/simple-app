@@ -1,6 +1,7 @@
 import type { CommentWithAuthor } from '../../../../types.ts';
 import { elementCreate } from '../../../helper/utils/elementCreate.ts';
 import { CommentService } from '../../../services/commentService.ts';
+import { canRemove } from '../../../services/moderation/reportButton.ts';
 
 export function commentChangeView(
   comment: CommentWithAuthor,
@@ -9,7 +10,8 @@ export function commentChangeView(
   formSelector: string
 ): HTMLElement {
   const wrapper = elementCreate({ elem: 'div', class: 'comment-change' });
-  if (comment.author._id !== userID) return wrapper;
+  const isAuthor = comment.author._id === userID;
+  if (!canRemove(comment.author._id)) return wrapper;
 
   const edit = elementCreate({
     elem: 'div',
@@ -40,6 +42,8 @@ export function commentChangeView(
     }
   });
 
-  wrapper.append(edit, remove);
+  // A moderator removes someone else's comment but does not edit it
+  if (isAuthor) wrapper.append(edit);
+  wrapper.append(remove);
   return wrapper;
 }

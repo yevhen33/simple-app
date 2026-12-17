@@ -5,6 +5,7 @@ import { qs } from '../../helper/utils/dom.ts';
 import { elementCreate } from '../../helper/utils/elementCreate.ts';
 import { escapeHtml } from '../../helper/utils/escapeHtml.ts';
 import { profileLink } from '../../helper/utils/profileLink.ts';
+import { canRemove, reportButton } from '../../services/moderation/reportButton.ts';
 
 export async function feedPosts(
   post: FeedPost,
@@ -16,14 +17,18 @@ export async function feedPosts(
   const id = escapeHtml(post._id);
   const liked = post.likes.includes(currentId);
 
-  const ownerActions = isOwner
+  const editAction = isOwner
     ? `<div class="feed-post_edit">
          <img src="./img/edit.svg" alt="edit post" data-event="post-edit" data-post="${id}">
-       </div>
-       <div class="feed-post_delete">
+       </div>`
+    : '';
+  // Moderators can remove anyone's post, but only the author edits it
+  const deleteAction = canRemove(post.user._id)
+    ? `<div class="feed-post_delete">
          <img src="./img/delete.svg" alt="delete post" data-event="post-delete" data-post="${id}">
        </div>`
     : '';
+  const ownerActions = editAction + deleteAction;
 
   const commentCount = await Data.countCommentsPost(post._id);
   const commentCounter = commentCount > 0 ? `Comments: ${commentCount}` : '';
@@ -49,6 +54,8 @@ export async function feedPosts(
       <p class="feed-post_descr">${escapeHtml(post.description)}</p>
       <div class="feed-post_date">${new Date(post.created).toUTCString()}</div>`
   });
+
+  if (!isOwner) qs(wrapper, '.feed-post_event').append(reportButton('post', post._id));
 
   const like = qs(wrapper, '.feed-post_like');
   const counter = qs(wrapper, '.likes-counter');
