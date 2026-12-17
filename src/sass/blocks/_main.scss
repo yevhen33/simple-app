@@ -148,3 +148,44 @@
     flex-wrap: wrap;
   }
 }
+
+.notifications {
+  padding: 0 $gutter;
+  max-width: 640px;
+  margin: 0 auto;
+  & h1 {
+    margin-bottom: 24px;
+  }
+  & .notification {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    margin-bottom: 8px;
+    border-radius: 8px;
+    color: var(--color-text);
+    text-align: left;
+    &:hover,
+    &:focus-visible {
+      background: var(--color-surface-muted);
+    }
+    &.unread {
+      background: var(--color-accent-bg-soft);
+    }
+    & img {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+    & .notification-text {
+      flex: 1;
+    }
+    & .notification-time {
+      font-size: 0.85em;
+      color: var(--color-text-muted);
+      flex-shrink: 0;
+    }
+  }
+}

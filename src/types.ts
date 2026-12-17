@@ -82,3 +82,16 @@ export interface Report {
     link: string;
   } | null;
 }
+
+export type NotificationType = 'post-like' | 'comment-like' | 'comment' | 'reply';
+
+export interface AppNotification {
+  _id: string;
+  type: NotificationType;
+  actor: UserPreview;
+  /** The post it is about; the link goes there. */
+  post: string;
+  comment: string | null;
+  read: boolean;
+  created: string;
+}

@@ -167,6 +167,29 @@ test('a reported post is removed by a moderator', async ({ browser }) => {
   await expect(ann.locator('.feed-post', { hasText: title })).toHaveCount(0);
 });
 
+test('a like reaches the author live as a notification', async ({ browser }) => {
+  const ann = await newUser(browser, 'Ann');
+  const title = `Liked ${Date.now()}`;
+  await ann.goto('/#post');
+  const form = ann.locator('form');
+  await form.locator('[name=title]').fill(title);
+  await form.locator('input[name=photo]').setInputFiles(PHOTO);
+  await form.locator('button.btn').click();
+  await expect(ann).toHaveURL(/#feed$/);
+  const bell = ann.locator('#nav-notifications');
+  await expect(bell.locator('.bell-count')).toBeHidden();
+
+  const bob = await newUser(browser, 'Bob');
+  await bob.goto('/#feed');
+  await bob.locator('.feed-post', { hasText: title }).locator('.feed-post_like').click();
+
+  // Ann did not reload: the count arrives over the socket
+  await expect(bell.locator('.bell-count')).toHaveText('1');
+  await bell.click();
+  await expect(ann.locator('.notification').first()).toContainText('Bob liked your post');
+  await expect(bell.locator('.bell-count')).toBeHidden();
+});
+
 test('two users chat and see each other on video', async ({ browser }) => {
   const ann = await newUser(browser, 'Ann');
   const bob = await newUser(browser, 'Bob');

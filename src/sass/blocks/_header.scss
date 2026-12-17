@@ -41,6 +41,46 @@ header {
         outline-offset: 2px;
       }
     }
+    & .btn-bell {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 2px solid var(--color-border);
+      background: var(--color-surface);
+      color: var(--color-text);
+      &[hidden] {
+        display: none;
+      }
+      &:hover {
+        box-shadow: 0 0 8px var(--color-primary-glow);
+      }
+      &:focus-visible {
+        outline: 2px solid var(--color-link);
+        outline-offset: 2px;
+      }
+      & .bell-count {
+        position: absolute;
+        top: -6px;
+        right: -6px;
+        min-width: 20px;
+        height: 20px;
+        padding: 0 4px;
+        border-radius: 10px;
+        background: var(--color-error);
+        color: var(--color-on-primary);
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 20px;
+        text-align: center;
+        &[hidden] {
+          display: none;
+        }
+      }
+    }
     & .btn-exit {
       flex-shrink: 0;
       font-size: 14px;

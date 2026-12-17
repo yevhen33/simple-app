@@ -8,6 +8,7 @@ import type {
   PostFilter,
   PostWithAuthor,
   PostWithLikes,
+  AppNotification,
   Report,
   ReportTarget,
   User,
@@ -25,7 +26,7 @@ export class ApiError extends Error {
   }
 }
 
-type RequestBody = Record<string, string | number | boolean | undefined>;
+type RequestBody = Record<string, string | number | boolean | string[] | undefined>;
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface NewUser {
@@ -323,6 +324,15 @@ export const DataService = {
   deleteComment: (commentId: string) => sendRequest<null>(`/comments/${id(commentId)}`, 'DELETE'),
   report: (target: ReportTarget, targetId: string, reason: string) =>
     sendRequest<{ _id: string }>('/reports', 'POST', { target, id: targetId, reason }),
+  getNotifications: (page: number) =>
+    sendRequest<AppNotification[]>(
+      `/notifications${pageQuery({ page, limit: LIST_PAGE_SIZE })}`,
+      'GET'
+    ),
+  countUnreadNotifications: () => sendRequest<number>('/notifications/unread-count', 'GET'),
+  /** No ids: all of them. */
+  markNotificationsRead: (ids?: string[]) =>
+    sendRequest<null>('/notifications/read', 'POST', ids ? { ids } : {}),
   /** Moderators only. */
   getReports: (page: number) =>
     sendRequest<Report[]>(`/reports${pageQuery({ page, limit: LIST_PAGE_SIZE })}`, 'GET'),

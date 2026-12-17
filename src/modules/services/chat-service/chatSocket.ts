@@ -1,4 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
+import type { AppNotification } from '../../../types.ts';
 
 interface ChatUser {
   userId: string;
@@ -18,6 +19,7 @@ interface ServerToClientEvents {
   'chat message': (data: ChatMessage) => void;
   'user-connected': (peerId: string) => void;
   'user-disconnected': (peerId: string) => void;
+  notification: (data: AppNotification) => void;
 }
 
 interface ClientToServerEvents {
