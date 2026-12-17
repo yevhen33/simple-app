@@ -40,6 +40,9 @@ const userSchema = new Schema({
   // A pending password reset: SHA-256 of the emailed token (never the token itself)
   resetTokenHash: { type: String, select: false },
   resetTokenExpires: { type: Date, select: false },
+  // When the last few emails went to this address; see lib/emailBudget.ts
+  confirmEmailLog: { type: [Date], select: false, default: undefined },
+  resetEmailLog: { type: [Date], select: false, default: undefined },
   created: { type: Date, default: Date.now }
 });
 
