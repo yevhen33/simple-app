@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { deleteReportsFor } from '../models/Report.ts';
+import { logger } from '../lib/logger.ts';
 import mongoose from 'mongoose';
 import { currentUserId, requireAuth } from '../lib/auth.ts';
 import { requireConfirmedEmail } from '../lib/emailConfirmation.ts';
@@ -31,7 +33,7 @@ async function requireParent(postId: string, parentId: string): Promise<void> {
 }
 
 /** Comments of a post, and single comments with their likes. */
-export function commentRoutes({ upload }: RouteContext): Router {
+export function commentRoutes({ upload, moderation }: RouteContext): Router {
   const router = Router();
   router.use(['/posts/:id/comments', '/comments'], requireAuth);
 
@@ -103,8 +105,20 @@ export function commentRoutes({ upload }: RouteContext): Router {
     res.json(comment);
   });
 
+  // The author, or a moderator removing someone else's comment
   router.delete('/comments/:id', async (req, res) => {
-    const comment = await findOwnComment(req);
+    const comment = await Comment.findById(idParam(req));
+    if (!comment) throw new HttpError(404, 'Comment not found');
+    const userId = currentUserId(req);
+    if (String(comment.author) !== userId) {
+      if (!(await moderation.isModerator(userId))) throw new HttpError(403, FORBIDDEN);
+      logger.info(
+        { commentId: comment._id.toString(), moderator: userId },
+        'Comment removed by a moderator'
+      );
+    }
+    const replies = await Comment.find({ parentId: comment._id.toString() }, { _id: 1 });
+    await deleteReportsFor([comment._id.toString(), ...replies.map(reply => String(reply._id))]);
     await comment.deleteOne();
     await Comment.deleteMany({ parentId: comment._id.toString() });
     res.status(204).end();

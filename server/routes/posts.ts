@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { logger } from '../lib/logger.ts';
 import { currentUserId, requireAuth } from '../lib/auth.ts';
 import { requireConfirmedEmail } from '../lib/emailConfirmation.ts';
 import { HttpError } from '../lib/httpError.ts';
@@ -28,7 +29,12 @@ function authorFilter(query: Fields): { user?: string } {
 }
 
 /** Posts, their likes, and counts. */
-export function postRoutes({ uploadsDir, upload, deletePostCascade }: RouteContext): Router {
+export function postRoutes({
+  uploadsDir,
+  upload,
+  deletePostCascade,
+  moderation
+}: RouteContext): Router {
   const router = Router();
   router.use('/posts', requireAuth);
 
@@ -87,8 +93,18 @@ export function postRoutes({ uploadsDir, upload, deletePostCascade }: RouteConte
     res.json(await Post.findById(previous._id));
   });
 
+  // The author, or a moderator removing someone else's post
   router.delete('/posts/:id', async (req, res) => {
-    const post = await findOwnPost(req);
+    const post = await Post.findById(idParam(req), { user: 1 });
+    if (!post) throw new HttpError(404, 'Post not found');
+    const userId = currentUserId(req);
+    if (String(post.user) !== userId) {
+      if (!(await moderation.isModerator(userId))) throw new HttpError(403, FORBIDDEN);
+      logger.info(
+        { postId: post._id.toString(), moderator: userId },
+        'Post removed by a moderator'
+      );
+    }
     await deletePostCascade(post._id.toString());
     res.status(204).end();
   });

@@ -23,6 +23,7 @@ import {
 } from '../lib/requests.ts';
 import { removeUpload } from '../lib/uploads.ts';
 import { ChatMessage } from '../models/ChatMessage.ts';
+import { Report, deleteReportsFor } from '../models/Report.ts';
 import { Comment } from '../models/Comment.ts';
 import { Post } from '../models/Post.ts';
 import { User } from '../models/User.ts';
@@ -131,6 +132,14 @@ export function userRoutes(context: RouteContext): Router {
     for (const post of posts) await deletePostCascade(post._id.toString());
 
     const ownComments = await Comment.find({ author: user._id, parentId: { $in: [null, ''] } });
+    const goneComments = await Comment.find(
+      {
+        $or: [{ author: user._id }, { parentId: { $in: ownComments.map(c => c._id.toString()) } }]
+      },
+      { _id: 1 }
+    );
+    await deleteReportsFor(goneComments.map(c => String(c._id)));
+    await Report.deleteMany({ reporter: user._id });
     await Comment.deleteMany({ parentId: { $in: ownComments.map(c => c._id.toString()) } });
     await Comment.deleteMany({ author: user._id });
     await ChatMessage.deleteMany({ author: user._id });

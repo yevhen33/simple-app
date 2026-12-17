@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { parseAdminEmails } from './lib/moderation.ts';
 import type { IceConfig } from './lib/iceServers.ts';
 
 const rootDir = path.resolve(import.meta.dirname, '..');
@@ -89,6 +90,7 @@ export const config = {
   trustProxy: trustProxy(),
   ice: ice(),
   publicUrl: publicUrl(),
+  adminEmails: parseAdminEmails(process.env.ADMIN_EMAILS),
   mail: {
     smtpUrl: process.env.SMTP_URL || undefined,
     from: process.env.MAIL_FROM || 'Simple App <no-reply@localhost>',

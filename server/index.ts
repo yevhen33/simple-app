@@ -43,7 +43,8 @@ const app = createApp({
   httpServer,
   ice: config.ice,
   mailer: createMailer(config.mail),
-  publicUrl: config.publicUrl
+  publicUrl: config.publicUrl,
+  adminEmails: config.adminEmails
 });
 httpServer.on('request', app);
 const io = attachSocket(httpServer, sessionMiddleware);

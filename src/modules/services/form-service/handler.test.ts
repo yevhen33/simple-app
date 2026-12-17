@@ -55,7 +55,8 @@ describe('login form', () => {
       login: 'ann@example.com',
       name: 'Ann',
       photo: '',
-      emailVerified: true
+      emailVerified: true,
+      isModerator: false
     });
     expect(window.location.hash).toBe('#/');
   });

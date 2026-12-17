@@ -12,7 +12,8 @@ export function sessionRoutes({
   upload,
   ice,
   authRateLimit,
-  onSessionEnded
+  onSessionEnded,
+  moderation
 }: RouteContext): Router {
   const router = Router();
   const loginLimiter = createRateLimiter(authRateLimit);
@@ -39,7 +40,8 @@ export function sessionRoutes({
     }
     await signIn(req, user._id.toString(), user.sessionVersion ?? 0);
     const { password: _password, sessionVersion: _version, ...safeUser } = user.toObject();
-    res.json(safeUser);
+    // Same shape as /api/me, so the client knows straight away what this user may do
+    res.json({ ...safeUser, isModerator: await moderation.isModerator(user._id.toString()) });
   });
 
   router.delete('/session', async (req, res) => {
@@ -52,7 +54,7 @@ export function sessionRoutes({
   router.get('/me', requireAuth, async (req, res) => {
     const user = await User.findById(currentUserId(req));
     if (!user) throw new HttpError(401, 'Not signed in');
-    res.json(user);
+    res.json({ ...user.toJSON(), isModerator: await moderation.isModerator(user._id.toString()) });
   });
 
   router.get('/ice-servers', requireAuth, (req, res) => {

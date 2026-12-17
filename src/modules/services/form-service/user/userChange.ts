@@ -26,6 +26,8 @@ export async function changeUser(form: HTMLFormElement): Promise<void> {
   }
 
   // The server only lets people change their own profile
-  DataService.installCurrentUser(toCurrentUser(user));
+  // The PATCH answer does not repeat the moderator flag; a profile edit doesn't change it
+  const isModerator = DataService.getCurrent()?.isModerator === true;
+  DataService.installCurrentUser({ ...toCurrentUser(user), isModerator });
   window.location.hash = '#current';
 }

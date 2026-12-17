@@ -26,3 +26,6 @@ export async function lastEmailedLink(to: string, route: string): Promise<string
   }
   return null;
 }
+
+/** Listed in ADMIN_EMAILS by the e2e server. */
+export const MODERATOR_LOGIN = 'moderator@example.com';
