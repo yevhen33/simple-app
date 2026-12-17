@@ -9,7 +9,9 @@ export function allUsersPage(user: UserPreview): HTMLElement {
     elem: 'div',
     class: 'user',
     content: `
-      <div class="user-img"><img src="${escapeHtml(user.photo || NO_PHOTO)}" alt=""></div>
-      ${escapeHtml(user.name)}`
+      <a class="user-link" href="#user:${encodeURIComponent(user._id)}">
+        <div class="user-img"><img src="${escapeHtml(user.photo || NO_PHOTO)}" alt=""></div>
+        ${escapeHtml(user.name)}
+      </a>`
   });
 }

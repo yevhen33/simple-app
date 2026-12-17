@@ -2,6 +2,7 @@ import type { CommentWithAuthor } from '../../../../types.ts';
 import type { DataServiceType } from '../../../services/dataService.ts';
 import { elementCreate } from '../../../helper/utils/elementCreate.ts';
 import { escapeHtml } from '../../../helper/utils/escapeHtml.ts';
+import { profileLink } from '../../../helper/utils/profileLink.ts';
 import { renderAll } from '../../../helper/utils/renderAll.ts';
 import { NO_PHOTO } from '../../../helper/variables.ts';
 import { commentBottom } from './commentBottom.ts';
@@ -35,7 +36,7 @@ export class CommentView {
       class: 'comment-elem',
       content: `<div class="comment-elem_user">
           <div class="comment-elem_user_img"><img src="${escapeHtml(author.photo || NO_PHOTO)}" alt=""></div>
-          <div class="comment-elem_user_name">${escapeHtml(author.name)}</div>
+          <div class="comment-elem_user_name">${profileLink(author)}</div>
         </div>
         <div class="comment-elem_text">${escapeHtml(content)}</div>`,
       attName: 'data-comment',

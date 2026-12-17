@@ -101,6 +101,28 @@ test('sign up, log in, post, like and comment', async ({ browser }) => {
   await expect(page.locator('.comment-elem_text', { hasText: 'Nice photo' })).toBeVisible();
 });
 
+test("opens another user's profile from the feed", async ({ browser }) => {
+  const ann = await newUser(browser, 'Ann');
+  const title = `Ann's post ${Date.now()}`;
+  await ann.goto('/#post');
+  const form = ann.locator('form');
+  await form.locator('[name=title]').fill(title);
+  await form.locator('input[name=photo]').setInputFiles(PHOTO);
+  await form.locator('button.btn').click();
+  await expect(ann).toHaveURL(/#feed$/);
+
+  const bob = await newUser(browser, 'Bob');
+  await bob.goto('/#feed');
+  const post = bob.locator('.feed-post', { hasText: title });
+  await post.getByRole('link', { name: 'Ann' }).click();
+
+  await expect(bob).toHaveURL(/#user:/);
+  await expect(bob.getByRole('heading', { level: 1, name: 'Ann' })).toBeVisible();
+  await expect(bob.locator('.feed-post', { hasText: title })).toBeVisible();
+  // Not Bob's post: no edit or delete
+  await expect(bob.locator('[data-event=post-delete]')).toHaveCount(0);
+});
+
 test('two users chat and see each other on video', async ({ browser }) => {
   const ann = await newUser(browser, 'Ann');
   const bob = await newUser(browser, 'Bob');

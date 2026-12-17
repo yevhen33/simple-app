@@ -1,6 +1,7 @@
 import type { PostFilter } from '../../../../types.ts';
 import { DataService } from '../../../services/dataService.ts';
 import { FiltersPost } from '../../../services/post-service/filterPosts.ts';
+import { bindPostEvents } from '../../../services/post-service/postEvents.ts';
 import { PostService } from '../../../services/post-service/postService.ts';
 import { setPageLayout } from '../../../helper/utils/dom.ts';
 import { elementCreate } from '../../../helper/utils/elementCreate.ts';
@@ -20,23 +21,6 @@ const FILTER_BUTTONS: { text: string; title: string; filter: PostFilter }[] = [
 
 class FeedView implements View {
   private paginationLimit: number = DataService.getPaginationLimit() ?? 1;
-
-  private bindPostEvents(root: HTMLElement): void {
-    root.addEventListener('click', e => {
-      if (!(e.target instanceof HTMLElement)) return;
-      const { event, post } = e.target.dataset;
-      if (!post) return;
-
-      if (event === 'post-edit') {
-        window.location.hash = `#editpost:${post}`;
-      } else if (event === 'post-delete') {
-        const card = e.target.closest('.feed-post');
-        PostService.postDelete(post)
-          .then(() => card?.remove())
-          .catch((err: unknown) => console.error('Deleting the post failed', err));
-      }
-    });
-  }
 
   private async pagination(postsWrapper: HTMLElement, paginationBlock: HTMLElement): Promise<void> {
     const currentPage = DataService.getCurrentPagePosts() ?? 1;
@@ -141,7 +125,7 @@ class FeedView implements View {
     const wrapper = elementCreate({ elem: 'div', class: 'feed' });
     wrapper.append(feed, sidebar);
 
-    this.bindPostEvents(postsWrapper);
+    bindPostEvents(postsWrapper);
     this.refresh(postsWrapper, paginationBlock);
     return wrapper;
   }

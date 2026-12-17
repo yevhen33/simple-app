@@ -70,12 +70,12 @@ describe('paginationView', () => {
 });
 
 describe('allUsersPage', () => {
-  it('shows only the name and photo, without buttons, login or id', () => {
+  it('shows only the name and photo, links to the profile, has no buttons', () => {
     const card = allUsersPage({ _id: 'u2', name: 'Bob', photo: '' });
 
     expect(card.textContent?.trim()).toBe('Bob');
     expect(card.querySelector('button')).toBeNull();
-    expect(card.innerHTML).not.toContain('u2');
+    expect(card.querySelector('a')?.getAttribute('href')).toBe('#user:u2');
   });
 
   it('escapes the name', () => {
