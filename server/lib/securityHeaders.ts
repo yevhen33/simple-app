@@ -12,9 +12,9 @@ export function securityHeaders({ hsts }: { hsts: boolean }): RequestHandler {
       directives: {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
-        // Google Fonts stylesheet; styles set from scripts (element.style) are not affected
-        styleSrc: ["'self'", 'https://fonts.googleapis.com'],
-        fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+        // Styles set from scripts (element.style) are not affected
+        styleSrc: ["'self'"],
+        fontSrc: ["'self'"],
         // data: is the preview of a photo picked for upload (FileReader)
         imgSrc: ["'self'", 'data:', 'blob:'],
         mediaSrc: ["'self'", 'blob:', 'mediastream:'],

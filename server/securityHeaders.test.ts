@@ -42,6 +42,16 @@ describe('security headers', () => {
     expect(policy.get('style-src')).not.toContain('unsafe-inline');
   });
 
+  it('allows no other origins: fonts and styles come from the app itself', async () => {
+    const res = await app.request.get('/api/me');
+    const header = String(res.headers['content-security-policy']);
+    const policy = csp(header);
+
+    expect(policy.get('style-src')).toBe("'self'");
+    expect(policy.get('font-src')).toBe("'self'");
+    expect(header).not.toMatch(/https?:\/\//);
+  });
+
   it('sets nosniff and hides X-Powered-By, on API and page responses alike', async () => {
     const withClient = supertest(
       createApp({ uploadsDir: app.uploadsDir, clientDir, sessionMiddleware: testSession() })
