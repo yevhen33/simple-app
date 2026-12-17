@@ -302,6 +302,15 @@
     &.show {
       display: block;
     }
+    &.notice {
+      color: var(--color-text);
+    }
+  }
+  & .form-forgot {
+    display: block;
+    margin-top: 8px;
+    font-size: 12px;
+    text-align: right;
   }
   & .input-error {
     position: absolute;

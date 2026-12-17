@@ -5,6 +5,7 @@ import { config } from './config.ts';
 import { connectDB } from './db.ts';
 import { createSessionMiddleware } from './lib/auth.ts';
 import { logger } from './lib/logger.ts';
+import { createMailer } from './lib/mail.ts';
 import { scheduleOrphanCleanup } from './lib/orphanUploads.ts';
 import { handleShutdownSignals } from './lib/shutdown.ts';
 import { renameFields } from './migrations/renameFields.ts';
@@ -37,7 +38,9 @@ const app = createApp({
   trustProxy: config.trustProxy,
   hsts: config.isProduction && config.secureCookie,
   httpServer,
-  ice: config.ice
+  ice: config.ice,
+  mailer: createMailer(config.mail),
+  publicUrl: config.publicUrl
 });
 httpServer.on('request', app);
 const io = attachSocket(httpServer, sessionMiddleware);

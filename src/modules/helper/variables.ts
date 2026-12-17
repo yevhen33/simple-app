@@ -52,7 +52,9 @@ export const FORMS = {
   comment: 'comment',
   editComment: 'comment-edit',
   reply: 'reply',
-  chat: 'chat'
+  chat: 'chat',
+  forgotPassword: 'password-forgot',
+  resetPassword: 'password-reset'
 } as const;
 
 export const ERRORSFORM = {
@@ -60,6 +62,7 @@ export const ERRORSFORM = {
   fildError: 'One of the fields contains an error, check the data and try again.',
   existUser: 'A user with the same name already exists.',
   wrongPassword: 'The current password is wrong.',
+  resetLink: 'This link is invalid or has expired. Ask for a new one.',
   something: 'Something went wrong. Check the data and try again!'
 } as const;
 

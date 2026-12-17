@@ -1,6 +1,7 @@
 import { ERRORSFORM, FORMS } from '../../helper/variables.ts';
 import { submitForms } from '../../helper/utils/validation.ts';
 import { loginUser } from './auth/userLogin.ts';
+import { requestPasswordReset, resetPassword } from './auth/passwordReset.ts';
 import { createUser } from './auth/userRegister.ts';
 import { chatMessage } from './chat/chatMessage.ts';
 import { commentPost } from './comment/commentPost.ts';
@@ -23,7 +24,9 @@ const ACTIONS: Record<FormId, FormAction> = {
   [FORMS.comment]: commentPost,
   [FORMS.editComment]: editComment,
   [FORMS.reply]: replyComment,
-  [FORMS.chat]: chatMessage
+  [FORMS.chat]: chatMessage,
+  [FORMS.forgotPassword]: requestPasswordReset,
+  [FORMS.resetPassword]: resetPassword
 };
 
 function isFormId(id: string): id is FormId {

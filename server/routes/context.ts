@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 import type { Multer } from 'multer';
 import type { RateLimitOptions, SessionEnded } from '../lib/auth.ts';
 import type { IceConfig } from '../lib/iceServers.ts';
+import type { Mailer } from '../lib/mail.ts';
 
 /** What the route modules share; built once in createApp. */
 export interface RouteContext {
@@ -11,6 +12,9 @@ export interface RouteContext {
   authRateLimit: RateLimitOptions;
   userUploadRateLimit: RateLimitOptions;
   onSessionEnded?: (ended: SessionEnded) => void;
+  mailer: Mailer;
+  /** Base of links in emails, without a trailing slash. */
+  publicUrl: string;
   /** Deletes a post with its comments and image; also used by account deletion. */
   deletePostCascade: (postId: string) => Promise<void>;
 }

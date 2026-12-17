@@ -8,6 +8,7 @@ import supertest, { type Agent } from 'supertest';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 import { createApp } from '../app.ts';
 import { createSessionMiddleware } from '../lib/auth.ts';
+import type { Email } from '../lib/mail.ts';
 
 /** Call after the in-memory MongoDB is connected: sessions are stored there. */
 export function testSession(secureCookie = false) {
@@ -19,11 +20,13 @@ export interface TestApp {
   /** Anonymous client: no session cookie. */
   request: ReturnType<typeof supertest>;
   uploadsDir: string;
+  /** Emails the app sent during the current test. */
+  outbox: Email[];
 }
 
 /** Starts an in-memory MongoDB and a fresh app per test file; wipes data after each test. */
 export function setupTestApp() {
-  const ctx = {} as TestApp;
+  const ctx = { outbox: [] } as unknown as TestApp;
   let mongo: MongoMemoryServer;
 
   beforeAll(async () => {
@@ -34,12 +37,19 @@ export function setupTestApp() {
       uploadsDir: ctx.uploadsDir,
       sessionMiddleware: testSession(),
       // Tests log in far more often than a person would
-      authRateLimit: { limit: 10_000, windowMs: 60_000 }
+      authRateLimit: { limit: 10_000, windowMs: 60_000 },
+      mailer: {
+        send: async email => {
+          ctx.outbox.push(email);
+        }
+      },
+      publicUrl: 'https://app.example'
     });
     ctx.request = supertest(ctx.app);
   });
 
   afterEach(async () => {
+    ctx.outbox.length = 0;
     await mongoose.connection.db?.dropDatabase();
   });
 

@@ -229,6 +229,11 @@ export const DataService = {
   /** Everyone but the signed-in user, one page at a time; public profiles only. */
   getUsersList: (page = 1) =>
     sendRequest<UserPreview[]>(`/users${pageQuery({ page, limit: LIST_PAGE_SIZE })}`, 'GET'),
+  /** Emails a reset link if the account exists; the answer is the same either way. */
+  requestPasswordReset: (login: string) =>
+    sendRequest<{ status: string }>('/password-resets', 'POST', { login }),
+  resetPassword: (token: string, password: string) =>
+    sendRequest<null>(`/password-resets/${id(token)}`, 'POST', { password }),
   /** Signs in; false for a wrong login or password. */
   findUser: async (params: { login: string; password: string }): Promise<User | false> => {
     try {

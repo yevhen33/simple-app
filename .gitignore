@@ -27,3 +27,7 @@ Thumbs.db
 .claude/settings.local.json
 .claude/worktrees/
 .claude/scheduled_tasks.lock
+
+# Playwright e2e output
+test-results/
+playwright-report/
