@@ -7,7 +7,8 @@
   justify-content: center;
   align-items: center;
   background: var(--color-accent-bg);
-  padding: 50px $gutter;
+  // Room at the top for the theme toggle
+  padding: 72px $gutter 50px;
   &.main {
     display: block;
     background: var(--color-bg);

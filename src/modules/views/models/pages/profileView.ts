@@ -14,7 +14,7 @@ import type { View } from './baseView.ts';
 /** "#user:<id>": someone's public profile (name and photo) and their posts, newest first. */
 class ProfileView implements View {
   async render(userId: string): Promise<HTMLElement> {
-    setPageLayout({ main: true, header: true });
+    setPageLayout({ main: true });
     const user = userId ? await DataService.findUserID(userId) : null;
     if (!user) return errorPage();
 

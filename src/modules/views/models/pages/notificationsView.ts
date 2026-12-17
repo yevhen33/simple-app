@@ -35,7 +35,7 @@ class NotificationsView implements View {
   private unsubscribe: (() => void) | null = null;
 
   async render(): Promise<HTMLElement> {
-    setPageLayout({ main: true, header: true });
+    setPageLayout({ main: true });
     DataService.requireCurrent();
 
     const wrapper = elementCreate({ elem: 'div', class: 'notifications' });

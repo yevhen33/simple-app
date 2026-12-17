@@ -4,11 +4,9 @@ import { editPostView } from '../../templates/editPostView.ts';
 import { Base } from './baseView.ts';
 
 export const userChange = new Base(params => changeUser(params, DataService), {
-  main: true,
-  header: true
+  main: true
 });
 
 export const editPost = new Base(params => editPostView(params, DataService), {
-  main: true,
-  header: true
+  main: true
 });
