@@ -18,7 +18,7 @@ try {
   await renameFields(logger);
   await stripUploadsPrefix(logger);
 } catch (err) {
-  logger.fatal({ err }, 'Could not connect to MongoDB');
+  logger.fatal({ err }, 'Could not connect to MongoDB or migrate its data');
   process.exit(1);
 }
 

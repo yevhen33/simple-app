@@ -53,7 +53,10 @@ function ice(): IceConfig {
 export const config = {
   port: Number(process.env.PORT ?? 5000),
   mongoUri: process.env.MONGODB_URI ?? 'mongodb://localhost:27017/myapp',
-  uploadsDir: path.join(rootDir, 'uploads'),
+  // Kept outside the image (a volume) in Docker; a temporary folder in the e2e tests
+  uploadsDir: process.env.UPLOADS_DIR
+    ? path.resolve(process.env.UPLOADS_DIR)
+    : path.join(rootDir, 'uploads'),
   clientDir: path.join(rootDir, 'dist'),
   isProduction,
   sessionSecret: sessionSecret(),

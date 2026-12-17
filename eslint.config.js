@@ -4,7 +4,7 @@ import prettier from 'eslint-config-prettier';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage', 'uploads', '.claude'] },
+  { ignores: ['dist', 'coverage', 'uploads', '.claude', 'test-results', 'playwright-report'] },
   {
     files: ['**/*.ts'],
     extends: [js.configs.recommended, ...tseslint.configs.strict, prettier],
@@ -19,5 +19,8 @@ export default tseslint.config(
     }
   },
   { files: ['src/**/*.ts'], languageOptions: { globals: globals.browser } },
-  { files: ['server/**/*.ts', '*.config.{js,ts}'], languageOptions: { globals: globals.node } }
+  {
+    files: ['server/**/*.ts', 'e2e/**/*.ts', '*.config.{js,ts}'],
+    languageOptions: { globals: globals.node }
+  }
 );

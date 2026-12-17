@@ -77,10 +77,13 @@ docker run -d --name simple-app -p 5000:5000 \
 | `npm run db:up` / `npm run db:down` | Start / stop the MongoDB container                       |
 | `npm test`                          | All client and server tests                              |
 | `npm run test:coverage`             | Tests with a v8 coverage report                          |
+| `npm run test:e2e`                  | Playwright browser tests (run `npm run build` first)     |
 | `npm run check`                     | Typecheck, lint, format check and tests (also run in CI) |
 | `npm run lint` / `npm run format`   | ESLint and Prettier                                      |
 
 The server tests start an in-memory MongoDB, so they need no database. On the first run they download a MongoDB binary.
+
+The e2e tests (`e2e/`) start the production server against an in-memory MongoDB and a temporary uploads folder, then drive Chromium with a fake camera: sign-up, login, a post, likes, comments, chat and video between two users, the theme toggle. Install the browser once with `npx playwright install chromium`.
 
 ## Project layout
 
