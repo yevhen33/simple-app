@@ -9,6 +9,31 @@ $breakpoints: (
 );
 
 $gutter: 16px;
+
+// Strips the browser's button look, so a real <button> keeps the look of the element it replaced
+@mixin button-reset {
+  appearance: none;
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+// Draws a theme-aware icon on a pseudo-element: a CSS filter on the control itself
+// would also recolour its focus ring
+@mixin themed-icon($url) {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: url($url) no-repeat center/contain;
+    filter: var(--icon-filter);
+  }
+}
 // Space the fixed header takes above page content
 $headerOffset: 100px;
 

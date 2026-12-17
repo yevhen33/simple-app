@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { lastEmailedLink, MODERATOR_LOGIN } from './outbox.ts';
 
 const PHOTO = path.join(import.meta.dirname, 'photo.png');
@@ -99,6 +99,47 @@ test('sign up, log in, post, like and comment', async ({ browser }) => {
   // Still there after a reload: it was saved, not only drawn
   await page.reload();
   await expect(page.locator('.comment-elem_text', { hasText: 'Nice photo' })).toBeVisible();
+});
+
+/** Presses Tab until `target` has focus, as a keyboard user would reach it. */
+async function tabTo(page: Page, target: Locator, maxPresses = 80): Promise<void> {
+  for (let i = 0; i < maxPresses; i++) {
+    if (await target.evaluate(el => el.matches(':focus'))) return;
+    await page.keyboard.press('Tab');
+  }
+  throw new Error(`Tab never reached ${target.toString()}`);
+}
+
+test('likes a post and opens its comments with the keyboard only', async ({ browser }) => {
+  const page = await newUser(browser, 'Kim');
+  const title = `Keyboard post ${Date.now()}`;
+  await page.goto('/#post');
+  const form = page.locator('form');
+  await form.locator('[name=title]').fill(title);
+  await form.locator('input[name=photo]').setInputFiles(PHOTO);
+  await form.locator('button.btn').click();
+  await expect(page).toHaveURL(/#feed$/);
+
+  const post = page.locator('.feed-post', { hasText: title });
+  const like = post.getByRole('button', { name: 'Like', exact: true });
+  await tabTo(page, like);
+  await page.keyboard.press('Enter');
+  await expect(like).toHaveAttribute('aria-pressed', 'true');
+  await expect(post.locator('.likes-counter')).toHaveText('1');
+
+  const likes = post.getByRole('button', { name: 'Like: 1' });
+  await tabTo(page, likes);
+  await page.keyboard.press('Space');
+  const dialog = page.getByRole('dialog', { name: 'Users like post' });
+  await expect(dialog).toContainText('Kim');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(likes).toBeFocused();
+
+  await page.keyboard.press('Shift+Tab');
+  await expect(post.getByRole('link', { name: 'Comments' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#comments:/);
 });
 
 test("opens another user's profile from the feed", async ({ browser }) => {

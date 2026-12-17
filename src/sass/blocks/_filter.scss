@@ -94,6 +94,8 @@
     &.hide {
       opacity: 0;
       z-index: -1;
+      // Hidden buttons must leave the Tab order too
+      visibility: hidden;
     }
   }
   &-choice {
@@ -136,7 +138,10 @@
       transform: translateY(-50%);
       font-weight: 600;
     }
+    // Filter effects go on the image, so the button's focus ring keeps its colour
     &_item {
+      @include button-reset;
+      display: block;
       width: 100%;
 
       & img {
@@ -147,25 +152,25 @@
         transform: scale(1.1);
         transition: all 0.5s;
       }
-      &.blur {
+      &.blur img {
         filter: blur(2px);
       }
-      &.opacity {
+      &.opacity img {
         opacity: 0.5;
       }
-      &.grayscale {
+      &.grayscale img {
         filter: grayscale(100%);
       }
-      &.invert {
+      &.invert img {
         filter: invert(100%);
       }
-      &.contrast {
+      &.contrast img {
         filter: contrast(200%);
       }
-      &.sepia {
+      &.sepia img {
         filter: sepia(100%);
       }
-      &.brightness {
+      &.brightness img {
         filter: brightness(0.5);
       }
       &.turn {

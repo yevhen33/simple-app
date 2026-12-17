@@ -51,7 +51,10 @@
       & .pagination-filter {
         justify-content: flex-start;
       }
+      // Full-width, as the block elements they replaced
       & .btn-filter {
+        display: block;
+        width: 100%;
         margin: 24px 0;
         padding: 12px 24px;
         font-size: 18px;
@@ -99,6 +102,7 @@
       align-items: center;
     }
     &_delete {
+      @include button-reset;
       width: 30px;
       height: 25px;
       margin-left: 12px;
@@ -137,27 +141,28 @@
       font-size: 14px;
       font-weight: 600;
       margin-bottom: 12px;
-      & span {
-        cursor: pointer;
-      }
+    }
+    &_likes {
+      @include button-reset;
     }
     &_like {
+      @include button-reset;
+      @include themed-icon('/img/not-like.svg');
       width: 25px;
       height: 25px;
-      background: url('/img/not-like.svg') no-repeat center/contain;
       margin-right: 24px;
       &:hover {
         cursor: pointer;
         transform: scale(1.1);
       }
-      &.like {
-        background: url('/img/like.svg') no-repeat center/contain;
+      &.like::before {
+        background-image: url('/img/like.svg');
       }
     }
     &_comment {
+      @include themed-icon('/img/mess.svg');
       width: 30px;
       height: 25px;
-      background: url('/img/mess.svg') no-repeat center/contain;
       &:hover {
         cursor: pointer;
         transform: scale(1.1);
@@ -184,6 +189,11 @@
       left: 50%;
       transform: translateX(-50%);
       cursor: pointer;
+      &:hover,
+      &:focus-visible {
+        text-decoration: none;
+        color: var(--color-on-primary);
+      }
       &::before {
         position: absolute;
         content: '';
@@ -194,7 +204,8 @@
         background: var(--color-primary);
         transition: all 0.5s;
       }
-      &:hover::before {
+      &:hover::before,
+      &:focus-visible::before {
         width: 100%;
         transition: all 0.5s;
       }
@@ -202,11 +213,13 @@
     &.filterImg {
       position: relative;
       transition: all 0.5s;
-      &:hover {
+      &:hover,
+      &:focus-within {
         outline: 40px solid var(--color-overlay);
         outline-offset: -40px;
       }
-      &:hover .feed-img_filter {
+      &:hover .feed-img_filter,
+      &:focus-within .feed-img_filter {
         opacity: 1;
         overflow: visible;
       }
@@ -239,6 +252,7 @@
       position: relative;
     }
     &_close {
+      @include button-reset;
       position: absolute;
       top: 20px;
       right: 20px;

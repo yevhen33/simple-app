@@ -36,12 +36,19 @@ body {
 img[src$='.svg'],
 img[src$='eye.png'],
 img[src$='not-foto.png'],
-img[src$='no-photo.png'],
-.feed-post_like,
-.feed-post_comment,
-.comment-bottom_like_img {
+img[src$='no-photo.png'] {
   filter: var(--icon-filter);
 }
 textarea {
   resize: none;
+}
+
+// One visible focus ring for keyboard users; a mouse click keeps the clean look.
+// `html` lifts these above the reset's `button:focus`.
+html :focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
+}
+html :focus:not(:focus-visible) {
+  outline: none;
 }

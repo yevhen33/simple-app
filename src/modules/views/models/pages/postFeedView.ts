@@ -22,7 +22,11 @@ const FILTER_BUTTONS: { text: string; title: string; filter: PostFilter }[] = [
 class FeedView implements View {
   private paginationLimit: number = DataService.getPaginationLimit() ?? 1;
 
-  private async pagination(postsWrapper: HTMLElement, paginationBlock: HTMLElement): Promise<void> {
+  private async pagination(
+    postsWrapper: HTMLElement,
+    paginationBlock: HTMLElement,
+    keepFocus: boolean
+  ): Promise<void> {
     const currentPage = DataService.getCurrentPagePosts() ?? 1;
     DataService.installCurrentPagePosts(currentPage);
     const filter = DataService.getFilterPosts() ?? 'newPosts';
@@ -35,6 +39,8 @@ class FeedView implements View {
     const cards = await renderAll(posts, post => feedPosts(post, DataService, PostService));
     postsWrapper.replaceChildren(...cards);
     this.paginationList(paginationBlock, total, postsWrapper);
+    // The clicked page button was replaced; keyboard users continue from the current page
+    if (keepFocus) paginationBlock.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
   }
 
   private paginationList(parent: HTMLElement, total: number, postsWrapper: HTMLElement): void {
@@ -45,15 +51,19 @@ class FeedView implements View {
     const wrapper = paginationView(DataService, pagesCount, MAX_PAGE_BUTTONS);
     // paginationView stores the chosen page on click; re-render after it did
     wrapper.addEventListener('click', e => {
-      if (e.target instanceof HTMLElement && e.target.matches('.pagination-item.btn')) {
-        this.refresh(postsWrapper, parent);
+      if (e.target instanceof Element && e.target.closest('button.pagination-item')) {
+        this.refresh(postsWrapper, parent, true);
       }
     });
     parent.append(wrapper);
   }
 
-  private refresh(postsWrapper: HTMLElement, paginationBlock: HTMLElement): void {
-    this.pagination(postsWrapper, paginationBlock).catch((err: unknown) =>
+  private refresh(
+    postsWrapper: HTMLElement,
+    paginationBlock: HTMLElement,
+    keepFocus = false
+  ): void {
+    this.pagination(postsWrapper, paginationBlock, keepFocus).catch((err: unknown) =>
       console.error('Loading posts failed', err)
     );
   }
@@ -65,16 +75,22 @@ class FeedView implements View {
   ): void {
     parent.replaceChildren(
       ...LIMITS.map(limit => {
+        const active = limit === this.paginationLimit;
         const button = elementCreate({
-          elem: 'div',
-          class: limit === this.paginationLimit ? 'btn, btn-limit, active' : 'btn, btn-limit',
+          elem: 'button',
+          class: active ? 'btn, btn-limit, active' : 'btn, btn-limit',
           text: limit
         });
+        button.type = 'button';
+        button.setAttribute('aria-pressed', String(active));
         button.addEventListener('click', () => {
+          if (limit === this.paginationLimit) return;
           this.paginationLimit = limit;
           DataService.installPaginationLimit(limit);
           DataService.resetCurrentPagePosts();
           this.limitButtons(parent, postsWrapper, paginationBlock);
+          // The clicked button was replaced by its pressed copy
+          parent.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
           this.refresh(postsWrapper, paginationBlock);
         });
         return button;
@@ -96,8 +112,10 @@ class FeedView implements View {
     const limitBlock = elementCreate({
       elem: 'div',
       class: 'pagination-filter',
-      content: '<span>Limit posts</span>'
+      content: '<span id="limit-posts-label">Limit posts</span>'
     });
+    limitBlock.setAttribute('role', 'group');
+    limitBlock.setAttribute('aria-labelledby', 'limit-posts-label');
     limitBlock.append(limitButtons);
 
     const filtersBlock = elementCreate({
@@ -107,7 +125,8 @@ class FeedView implements View {
     });
     filtersBlock.append(limitBlock);
     for (const { text, title: titleText, filter } of FILTER_BUTTONS) {
-      const button = elementCreate({ elem: 'div', class: 'btn, btn-filter', text });
+      const button = elementCreate({ elem: 'button', class: 'btn, btn-filter', text });
+      button.type = 'button';
       button.addEventListener('click', () => {
         FiltersPost.titleFilter(title, titleText, filter);
         this.refresh(postsWrapper, paginationBlock);

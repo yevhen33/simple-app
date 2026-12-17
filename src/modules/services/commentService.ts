@@ -3,11 +3,11 @@ import { elementCreate } from '../helper/utils/elementCreate.ts';
 import { reportActionError } from '../helper/utils/toast.ts';
 import { commentFormEditView } from '../views/templates/comment-templates/commentFormEditView.ts';
 import { DataService } from './dataService.ts';
-import { PostService } from './post-service/postService.ts';
+import { PostService, setLiked } from './post-service/postService.ts';
 
 export const CommentService = {
   counterLikesComment: (parent: HTMLElement, likes: string[], id: string): void => {
-    let element = parent.querySelector<HTMLElement>('.comment-bottom_like_counter');
+    const element = parent.querySelector<HTMLElement>('.comment-bottom_like_counter');
     const amount = likes.length;
 
     if (!amount) {
@@ -19,15 +19,19 @@ export const CommentService = {
       return;
     }
 
-    element = elementCreate({
-      elem: 'div',
+    const counter = elementCreate({
+      elem: 'button',
       class: 'comment-bottom_like_counter',
       text: `Likes: ${amount}`
     });
-    const counter = element;
-    counter.addEventListener('click', async () => {
-      const comment = await DataService.likesCommentID(id);
-      PostService.showLikes(counter, '.comment-bottom', comment.likes, 'Users like comment');
+    counter.type = 'button';
+    counter.setAttribute('aria-haspopup', 'dialog');
+    counter.addEventListener('click', () => {
+      DataService.likesCommentID(id)
+        .then(comment =>
+          PostService.showLikes(counter, '.comment-bottom', comment.likes, 'Users like comment')
+        )
+        .catch((err: unknown) => reportActionError('Loading likes', err));
     });
     parent.append(counter);
   },
@@ -36,18 +40,21 @@ export const CommentService = {
     const likeBlock = elementCreate({ elem: 'div', class: 'comment-bottom_like' });
     const liked = comment.likes.includes(userID);
     const like = elementCreate({
-      elem: 'div',
+      elem: 'button',
       class: `comment-bottom_like_img, ${liked ? 'like' : 'not'}`
     });
+    like.type = 'button';
+    like.setAttribute('aria-label', 'Like comment');
+    like.setAttribute('aria-pressed', String(liked));
 
     like.addEventListener('click', async () => {
       const wasLiked = like.classList.contains('like');
-      like.classList.toggle('like', !wasLiked);
+      setLiked(like, !wasLiked);
       try {
         const likes = await DataService.updateCommentLikes(comment._id, !wasLiked);
         CommentService.counterLikesComment(likeBlock, likes, comment._id);
       } catch (err) {
-        like.classList.toggle('like', wasLiked);
+        setLiked(like, wasLiked);
         reportActionError('Comment like', err);
       }
     });
@@ -84,10 +91,12 @@ export const CommentService = {
     const editForm = commentFormEditView(comment);
     editBlock.append(editForm);
     editBlock.classList.add('active');
+    editForm.querySelector('textarea')?.focus();
     editForm.addEventListener('comment-edited', e => {
       textEdit.textContent = (e as CustomEvent<string>).detail;
       editBlock.classList.remove('active');
       editBlock.replaceChildren();
+      element.focus();
     });
   }
 };

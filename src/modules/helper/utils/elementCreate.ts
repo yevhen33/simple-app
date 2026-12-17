@@ -25,3 +25,15 @@ export function elementCreate<K extends keyof HTMLElementTagNameMap>(
   if (params.attName && params.att !== undefined) element.setAttribute(params.attName, params.att);
   return element;
 }
+
+/** An icon-only button: the label names the action, the image stays decorative. */
+export function iconButton(className: string, label: string, src: string): HTMLButtonElement {
+  const button = elementCreate({ elem: 'button', class: className });
+  button.type = 'button';
+  button.setAttribute('aria-label', label);
+  const icon = elementCreate({ elem: 'img' });
+  icon.src = src;
+  icon.alt = '';
+  button.append(icon);
+  return button;
+}
