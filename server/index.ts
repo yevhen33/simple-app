@@ -7,6 +7,7 @@ import { createSessionMiddleware } from './lib/auth.ts';
 import { logger } from './lib/logger.ts';
 import { createMailer } from './lib/mail.ts';
 import { scheduleOrphanCleanup } from './lib/orphanUploads.ts';
+import { scheduleUnconfirmedCleanup } from './lib/accounts.ts';
 import { handleShutdownSignals } from './lib/shutdown.ts';
 import { renameFields } from './migrations/renameFields.ts';
 import { stripUploadsPrefix } from './migrations/stripUploadsPrefix.ts';
@@ -51,13 +52,19 @@ const app = createApp({
 httpServer.on('request', app);
 const io = attachSocket(httpServer, sessionMiddleware);
 
-const stopCleanup = scheduleOrphanCleanup(config.uploadsDir);
+const stopOrphanCleanup = scheduleOrphanCleanup(config.uploadsDir);
+const stopAccountCleanup = scheduleUnconfirmedCleanup(config.uploadsDir, ended =>
+  endSockets(io, ended)
+);
 
 handleShutdownSignals({
   httpServer,
   closeSockets: () => io.close(),
   closeDatabase: () => mongoose.disconnect(),
-  stopJobs: stopCleanup,
+  stopJobs: () => {
+    stopOrphanCleanup();
+    stopAccountCleanup();
+  },
   log: logger
 });
 

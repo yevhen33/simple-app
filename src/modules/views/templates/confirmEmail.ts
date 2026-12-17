@@ -10,7 +10,8 @@ export function confirmBanner(user: CurrentUser | null): HTMLElement[] {
   banner.setAttribute('role', 'region');
   banner.setAttribute('aria-label', 'Email confirmation');
   banner.innerHTML = `
-    <p>Confirm your email to post, comment and chat: we sent a link to <b>${escapeHtml(user.login)}</b>.</p>
+    <p>Confirm your email to post, comment and chat: we sent a link to <b>${escapeHtml(user.login)}</b>.
+      Accounts not confirmed within 7 days are deleted.</p>
     <button type="button" class="confirm-banner_resend">Send it again</button>
     <p class="confirm-banner_status" role="status"></p>`;
 

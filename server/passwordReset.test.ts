@@ -102,3 +102,15 @@ describe('password reset', () => {
     expect(me.body).not.toHaveProperty('resetTokenExpires');
   });
 });
+
+describe('password reset of an unconfirmed account', () => {
+  it('confirms the address: the link proves the mailbox is theirs', async () => {
+    await signUp(app, {}, { confirmed: false });
+    await requestReset();
+    expect((await reset(await emailedToken())).status).toBe(204);
+
+    const user = await User.findOne({ login: LOGIN }).select('+emailTokenHash');
+    expect(user?.emailVerified).toBe(true);
+    expect(user?.emailTokenHash).toBeUndefined();
+  });
+});

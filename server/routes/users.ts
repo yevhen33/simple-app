@@ -6,6 +6,7 @@ import {
   saveSession,
   signOut
 } from '../lib/auth.ts';
+import { deleteAccount } from '../lib/accounts.ts';
 import { sendConfirmation } from '../lib/emailConfirmation.ts';
 import { HttpError } from '../lib/httpError.ts';
 import { requireUsableUpload } from '../lib/images.ts';
@@ -22,11 +23,6 @@ import {
   requireString
 } from '../lib/requests.ts';
 import { removeUpload } from '../lib/uploads.ts';
-import { ChatMessage } from '../models/ChatMessage.ts';
-import { Report, deleteReportsFor } from '../models/Report.ts';
-import { Notification } from '../models/Notification.ts';
-import { Comment } from '../models/Comment.ts';
-import { Post } from '../models/Post.ts';
 import { User } from '../models/User.ts';
 import { formFields, type RouteContext } from './context.ts';
 
@@ -42,7 +38,7 @@ async function requireCurrentPassword(userId: string, currentPassword: string | 
 
 /** Sign-up, the users list, one profile, profile changes and account deletion. */
 export function userRoutes(context: RouteContext): Router {
-  const { uploadsDir, upload, authRateLimit, onSessionEnded, deletePostCascade } = context;
+  const { uploadsDir, upload, authRateLimit, onSessionEnded } = context;
   const router = Router();
   const signUpLimiter = createRateLimiter(authRateLimit);
 
@@ -127,28 +123,7 @@ export function userRoutes(context: RouteContext): Router {
     const user = await User.findById(id);
     if (!user) throw new HttpError(404, 'User not found');
 
-    // No transactions on a standalone MongoDB: every step is safe to repeat, and the
-    // account goes last, so after a crash the same request finishes the job
-    const posts = await Post.find({ user: user._id });
-    for (const post of posts) await deletePostCascade(post._id.toString());
-
-    const ownComments = await Comment.find({ author: user._id, parentId: { $in: [null, ''] } });
-    const goneComments = await Comment.find(
-      {
-        $or: [{ author: user._id }, { parentId: { $in: ownComments.map(c => c._id.toString()) } }]
-      },
-      { _id: 1 }
-    );
-    await deleteReportsFor(goneComments.map(c => String(c._id)));
-    await Report.deleteMany({ reporter: user._id });
-    await Notification.deleteMany({ $or: [{ recipient: user._id }, { actor: user._id }] });
-    await Comment.deleteMany({ parentId: { $in: ownComments.map(c => c._id.toString()) } });
-    await Comment.deleteMany({ author: user._id });
-    await ChatMessage.deleteMany({ author: user._id });
-    await Post.updateMany({ likes: user._id }, { $pull: { likes: user._id } });
-    await Comment.updateMany({ likes: user._id }, { $pull: { likes: user._id } });
-    await removeUpload(uploadsDir, user.photo);
-    await User.deleteOne({ _id: user._id });
+    await deleteAccount(uploadsDir, id);
     await signOut(req, res);
     // Every session of the deleted account, not only this one
     onSessionEnded?.({ userId: id });

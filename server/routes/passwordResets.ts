@@ -58,8 +58,15 @@ export function passwordResetRoutes({
       { resetTokenHash: hashToken(token), resetTokenExpires: { $gt: new Date() } },
       {
         password: await hashPassword(password),
+        // The emailed link proves the address belongs to this person
+        emailVerified: true,
         $inc: { sessionVersion: 1 },
-        $unset: { resetTokenHash: 1, resetTokenExpires: 1 }
+        $unset: {
+          resetTokenHash: 1,
+          resetTokenExpires: 1,
+          emailTokenHash: 1,
+          emailTokenExpires: 1
+        }
       },
       { projection: { _id: 1 } }
     );
