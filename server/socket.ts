@@ -4,6 +4,7 @@ import type { SessionData } from 'express-session';
 import { Server } from 'socket.io';
 import { sessionVersionFilter, type SessionEnded } from './lib/auth.ts';
 import { logger } from './lib/logger.ts';
+import type { NotificationPayload } from './lib/notifications.ts';
 import { createTokenBucket, type TokenBucketOptions } from './lib/tokenBucket.ts';
 import { ChatMessage } from './models/ChatMessage.ts';
 import { User } from './models/User.ts';
@@ -26,6 +27,7 @@ export interface ServerToClientEvents {
   'chat message': (data: ChatMessagePayload) => void;
   'user-connected': (peerId: string) => void;
   'user-disconnected': (peerId: string) => void;
+  notification: (data: NotificationPayload) => void;
 }
 
 export interface ClientToServerEvents {
@@ -78,8 +80,18 @@ export const VIDEO_ROOM = '0909';
 /** PeerJS ids are generated as UUIDs; anything else is not a peer this app created. */
 const PEER_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
+/**
+ * Sockets that opened the chat page. Every signed-in page also keeps a socket for
+ * notifications; chat traffic is not sent to those.
+ */
+const CHAT_ROOM = 'chat';
 const sessionRoom = (sessionId: string) => `session:${sessionId}`;
 const userRoom = (userId: string) => `user:${userId}`;
+
+/** A new notification, to every open tab of its recipient. */
+export function pushToUser(io: ChatServer, userId: string, data: NotificationPayload): void {
+  io.to(userRoom(userId)).emit('notification', data);
+}
 
 /** Disconnects the sockets of sessions that ended over HTTP (logout, account deletion, password change). */
 export function endSockets(io: ChatServer, ended: SessionEnded): void {
@@ -146,7 +158,7 @@ export function attachSocket(
   const online = new Map<string, number>();
   // peerId -> socket id that announced it, so nobody can announce or hang up someone else's video
   const peerOwners = new Map<string, string>();
-  const emitCount = () => io.emit('updateUsers', online.size);
+  const emitCount = () => io.to(CHAT_ROOM).emit('updateUsers', online.size);
 
   io.on('connection', socket => {
     const chatUser = socket.data.user;
@@ -156,12 +168,15 @@ export function attachSocket(
     socket.on('connectUser', () => {
       if (joined) return;
       joined = true;
+      void socket.join(CHAT_ROOM);
       const connections = online.get(chatUser.userId) ?? 0;
       online.set(chatUser.userId, connections + 1);
       emitCount();
       if (connections === 0) {
         socket.emit('newUserConnect', { descr: `Hey ${chatUser.name}, welcome!` });
-        socket.broadcast.emit('newUserConnect', { descr: `${chatUser.name}, connected!` });
+        socket.broadcast
+          .to(CHAT_ROOM)
+          .emit('newUserConnect', { descr: `${chatUser.name}, connected!` });
       }
     });
 
@@ -184,7 +199,7 @@ export function attachSocket(
       sending = sending.then(async () => {
         try {
           const saved = await ChatMessage.create({ author: chatUser.userId, text: message });
-          io.emit('chat message', {
+          io.to(CHAT_ROOM).emit('chat message', {
             _id: saved._id.toString(),
             message,
             created: saved.created.toISOString(),
@@ -224,7 +239,9 @@ export function attachSocket(
         online.set(chatUser.userId, connections);
       } else {
         online.delete(chatUser.userId);
-        socket.broadcast.emit('newUserConnect', { descr: `${chatUser.name}, Disconnected!` });
+        socket.broadcast
+          .to(CHAT_ROOM)
+          .emit('newUserConnect', { descr: `${chatUser.name}, Disconnected!` });
       }
       emitCount();
     });

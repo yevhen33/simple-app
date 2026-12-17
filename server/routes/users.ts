@@ -24,6 +24,7 @@ import {
 import { removeUpload } from '../lib/uploads.ts';
 import { ChatMessage } from '../models/ChatMessage.ts';
 import { Report, deleteReportsFor } from '../models/Report.ts';
+import { Notification } from '../models/Notification.ts';
 import { Comment } from '../models/Comment.ts';
 import { Post } from '../models/Post.ts';
 import { User } from '../models/User.ts';
@@ -140,6 +141,7 @@ export function userRoutes(context: RouteContext): Router {
     );
     await deleteReportsFor(goneComments.map(c => String(c._id)));
     await Report.deleteMany({ reporter: user._id });
+    await Notification.deleteMany({ $or: [{ recipient: user._id }, { actor: user._id }] });
     await Comment.deleteMany({ parentId: { $in: ownComments.map(c => c._id.toString()) } });
     await Comment.deleteMany({ author: user._id });
     await ChatMessage.deleteMany({ author: user._id });

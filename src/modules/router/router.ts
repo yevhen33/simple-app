@@ -1,6 +1,10 @@
 import { qs } from '../helper/utils/dom.ts';
 import { DataService } from '../services/dataService.ts';
 import { confirmBanner } from '../views/templates/confirmEmail.ts';
+import {
+  startNotifications,
+  stopNotifications
+} from '../services/notifications/notificationCenter.ts';
 import { notFound, routes, type Route } from './routs.ts';
 
 export interface Location {
@@ -50,4 +54,6 @@ export async function locationHandler(): Promise<void> {
   qs(document, '#root').replaceChildren(...confirmBanner(user), page);
   const moderationLink = document.querySelector<HTMLElement>('#nav-moderation');
   if (moderationLink) moderationLink.hidden = !user?.isModerator;
+  if (user) startNotifications();
+  else stopNotifications();
 }

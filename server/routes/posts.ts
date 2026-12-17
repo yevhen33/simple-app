@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { logger } from '../lib/logger.ts';
+import { notify } from '../lib/notifications.ts';
 import { currentUserId, requireAuth } from '../lib/auth.ts';
 import { requireConfirmedEmail } from '../lib/emailConfirmation.ts';
 import { HttpError } from '../lib/httpError.ts';
@@ -33,7 +34,8 @@ export function postRoutes({
   uploadsDir,
   upload,
   deletePostCascade,
-  moderation
+  moderation,
+  pushNotification
 }: RouteContext): Router {
   const router = Router();
   router.use('/posts', requireAuth);
@@ -122,6 +124,14 @@ export function postRoutes({
       const update = method === 'put' ? { $addToSet: { likes: user } } : { $pull: { likes: user } };
       const post = await Post.findByIdAndUpdate(idParam(req), update, { returnDocument: 'after' });
       if (!post) throw new HttpError(404, 'Post not found');
+      if (method === 'put') {
+        await notify(pushNotification, {
+          recipient: String(post.user),
+          actor: user,
+          type: 'post-like',
+          post: post._id.toString()
+        });
+      }
       res.json(post);
     });
   }

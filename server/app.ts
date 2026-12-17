@@ -23,6 +23,9 @@ import { Comment } from './models/Comment.ts';
 import { Post } from './models/Post.ts';
 import { chatRoutes } from './routes/chat.ts';
 import { reportRoutes } from './routes/reports.ts';
+import { notificationRoutes } from './routes/notifications.ts';
+import { Notification } from './models/Notification.ts';
+import type { PushNotification } from './lib/notifications.ts';
 import { createModeration } from './lib/moderation.ts';
 import { deleteReportsFor } from './models/Report.ts';
 import { commentRoutes } from './routes/comments.ts';
@@ -58,6 +61,8 @@ export interface AppOptions {
   mailer?: Mailer;
   /** Base of links in emails. */
   publicUrl?: string;
+  /** Live delivery of notifications; set once the socket server exists. */
+  pushNotification?: PushNotification;
   /** Logins of the moderators. */
   adminEmails?: readonly string[];
   /** Called after a logout or account deletion, so open chat sockets can be closed too. */
@@ -80,7 +85,8 @@ export function createApp({
   onSessionEnded,
   mailer = createMailer({ from: 'Simple App <no-reply@localhost>' }),
   publicUrl = 'http://localhost:5000',
-  adminEmails = []
+  adminEmails = [],
+  pushNotification
 }: AppOptions): express.Express {
   const app = express();
   app.disable('x-powered-by');
@@ -115,6 +121,7 @@ export function createApp({
     if (!post) return;
     const comments = await Comment.find({ post: post._id }, { _id: 1 });
     await deleteReportsFor([post._id.toString(), ...comments.map(comment => String(comment._id))]);
+    await Notification.deleteMany({ post: post._id });
     await Comment.deleteMany({ post: post._id });
     await removeUpload(uploadsDir, post.imageSrc);
   }
@@ -129,7 +136,8 @@ export function createApp({
     deletePostCascade,
     mailer,
     publicUrl,
-    moderation: createModeration(adminEmails)
+    moderation: createModeration(adminEmails),
+    pushNotification
   };
 
   const api = express.Router();
@@ -145,7 +153,8 @@ export function createApp({
     postRoutes(context),
     commentRoutes(context),
     chatRoutes(context),
-    reportRoutes(context)
+    reportRoutes(context),
+    notificationRoutes(context)
   );
   app.use('/api', api);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));

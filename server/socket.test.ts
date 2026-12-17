@@ -11,6 +11,7 @@ import {
   attachSocket,
   endSockets,
   MAX_CHAT_MESSAGE,
+  pushToUser,
   SERVER_ERROR,
   UNAUTHORIZED,
   VIDEO_ROOM,
@@ -71,6 +72,21 @@ function connected(socket: Socket): Promise<void> {
     socket.once('connect', () => resolve());
     socket.once('connect_error', reject);
   });
+}
+
+/** Records every payload of an event, to check later what did NOT arrive. */
+function collect(socket: Socket, event: string): unknown[] {
+  const seen: unknown[] = [];
+  socket.on(event, (data: unknown) => seen.push(data));
+  return seen;
+}
+
+/** Connected and on the chat page: only those sockets get chat traffic. */
+async function inChat(socket: Socket): Promise<void> {
+  await connected(socket);
+  const counted = new Promise<void>(resolve => socket.once('updateUsers', () => resolve()));
+  socket.emit('connectUser');
+  await counted;
 }
 
 function rejected(socket: Socket): Promise<Error> {
@@ -249,7 +265,7 @@ describe('chat socket', () => {
     const bob = await signIn('bob@example.com', 'Bob');
     const annSocket = client(ann.cookie);
     const bobSocket = client(bob.cookie);
-    await Promise.all([connected(annSocket), connected(bobSocket)]);
+    await Promise.all([inChat(annSocket), inChat(bobSocket)]);
 
     const received = next<{ message: string; name: string; userId: string }>(
       bobSocket,
@@ -274,11 +290,13 @@ describe('chat before the email is confirmed', () => {
     await User.updateOne({ _id: ann.userId }, { emailVerified: false });
     const annSocket = client(ann.cookie);
     const bobSocket = client(bob.cookie);
-    await Promise.all([connected(annSocket), connected(bobSocket)]);
+    await Promise.all([inChat(annSocket), inChat(bobSocket)]);
     const seen: string[] = [];
     bobSocket.on('chat message', (data: { message: string }) => seen.push(data.message));
 
-    const notice = next<{ descr: string }>(annSocket, 'newUserConnect');
+    const notice = next<{ descr: string }>(annSocket, 'newUserConnect', data =>
+      /Confirm/.test(data.descr)
+    );
     annSocket.emit('chat message', { message: 'hi' });
 
     expect((await notice).descr).toMatch(/Confirm your email/);
@@ -296,7 +314,7 @@ describe('chat limits', () => {
     const bob = await signIn('bob@example.com', 'Bob');
     const sender = client(ann.cookie);
     const receiver = client(bob.cookie);
-    await Promise.all([connected(sender), connected(receiver)]);
+    await Promise.all([inChat(sender), inChat(receiver)]);
     const seen: string[] = [];
     receiver.on('chat message', (data: { message: string }) => seen.push(data.message));
     return { sender, receiver, seen };
@@ -336,13 +354,6 @@ describe('chat limits', () => {
 });
 
 describe('video-call rooms', () => {
-  /** Records every payload of an event, to check later what did NOT arrive. */
-  function collect(socket: Socket, event: string): unknown[] {
-    const seen: unknown[] = [];
-    socket.on(event, (data: unknown) => seen.push(data));
-    return seen;
-  }
-
   /**
    * The server handles one socket's events in order, so once `from`'s chat message
    * reaches `to`, any broadcast caused by its earlier events would have arrived too.
@@ -359,7 +370,7 @@ describe('video-call rooms', () => {
     const bob = await signIn('bob@example.com', 'Bob');
     const observer = client(ann.cookie);
     const caller = client(bob.cookie);
-    await Promise.all([connected(observer), connected(caller)]);
+    await Promise.all([inChat(observer), inChat(caller)]);
     observer.emit('join-room', VIDEO_ROOM, 'observer-peer');
     return { ann, bob, observer, caller };
   }
@@ -408,7 +419,7 @@ describe('video-call rooms', () => {
   it("cannot announce or hang up someone else's peer id", async () => {
     const { bob, observer, caller } = await connectedUsers();
     const mallory = client(bob.cookie);
-    await connected(mallory);
+    await inChat(mallory);
     caller.emit('join-room', VIDEO_ROOM, 'peer-a');
     await flush(caller, observer);
 
@@ -445,7 +456,7 @@ describe('chat messages are kept', () => {
   it('saves a sent message, so it is in the history afterwards', async () => {
     const ann = await signIn('ann@example.com', 'Ann');
     const socket = client(ann.cookie);
-    await connected(socket);
+    await inChat(socket);
     const received = next<{ _id: string }>(socket, 'chat message');
     socket.emit('chat message', { message: '  kept  ' });
 
@@ -453,5 +464,52 @@ describe('chat messages are kept', () => {
     const saved = await ChatMessage.findById(_id);
     expect(saved?.text).toBe('kept');
     expect(String(saved?.author)).toBe(ann.userId);
+  });
+});
+
+describe('notifications over the socket', () => {
+  const payload = {
+    _id: 'n1',
+    type: 'post-like' as const,
+    actor: { _id: 'u2', name: 'Bob', photo: '' },
+    post: 'p1',
+    comment: null,
+    read: false,
+    created: '2026-01-01T00:00:00.000Z'
+  };
+
+  it("reach every open tab of the recipient, and nobody else's", async () => {
+    const ann = await signIn('ann@example.com', 'Ann');
+    const bob = await signIn('bob@example.com', 'Bob');
+    const tab1 = client(ann.cookie);
+    const tab2 = client(ann.cookie);
+    const other = client(bob.cookie);
+    await Promise.all([connected(tab1), connected(tab2), inChat(other)]);
+    const seen = collect(other, 'notification');
+
+    const arrived = Promise.all([next(tab1, 'notification'), next(tab2, 'notification')]);
+    pushToUser(io, ann.userId, payload);
+
+    expect(await arrived).toEqual([payload, payload]);
+    await vi.waitFor(async () => expect(await io.fetchSockets()).toHaveLength(3));
+    expect(seen).toEqual([]);
+  });
+
+  it('a socket kept only for notifications gets no chat traffic', async () => {
+    const ann = await signIn('ann@example.com', 'Ann');
+    const bob = await signIn('bob@example.com', 'Bob');
+    const pageSocket = client(ann.cookie);
+    const chatSocket = client(bob.cookie);
+    await connected(pageSocket);
+    const chatter = collect(pageSocket, 'chat message');
+    const counts = collect(pageSocket, 'updateUsers');
+    await inChat(chatSocket);
+
+    const own = next(chatSocket, 'chat message');
+    chatSocket.emit('chat message', { message: 'hi' });
+    await own;
+
+    expect(chatter).toEqual([]);
+    expect(counts).toEqual([]);
   });
 });

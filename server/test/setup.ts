@@ -1,4 +1,5 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import type { NotificationPayload } from '../lib/notifications.ts';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MongoMemoryServer } from 'mongodb-memory-server';
@@ -23,11 +24,13 @@ export interface TestApp {
   uploadsDir: string;
   /** Emails the app sent during the current test. */
   outbox: Email[];
+  /** Notifications pushed live during the current test, with their recipient. */
+  pushed: Array<{ recipient: string; data: NotificationPayload }>;
 }
 
 /** Starts an in-memory MongoDB and a fresh app per test file; wipes data after each test. */
 export function setupTestApp({ adminEmails = [] }: { adminEmails?: string[] } = {}) {
-  const ctx = { outbox: [] } as unknown as TestApp;
+  const ctx = { outbox: [], pushed: [] } as unknown as TestApp;
   let mongo: MongoMemoryServer;
 
   beforeAll(async () => {
@@ -45,13 +48,15 @@ export function setupTestApp({ adminEmails = [] }: { adminEmails?: string[] } = 
         }
       },
       publicUrl: 'https://app.example',
-      adminEmails
+      adminEmails,
+      pushNotification: (recipient, data) => ctx.pushed.push({ recipient, data })
     });
     ctx.request = supertest(ctx.app);
   });
 
   afterEach(async () => {
     ctx.outbox.length = 0;
+    ctx.pushed.length = 0;
     await mongoose.connection.db?.dropDatabase();
   });
 

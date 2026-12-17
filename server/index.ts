@@ -11,7 +11,7 @@ import { handleShutdownSignals } from './lib/shutdown.ts';
 import { renameFields } from './migrations/renameFields.ts';
 import { stripUploadsPrefix } from './migrations/stripUploadsPrefix.ts';
 import { verifyExistingEmails } from './migrations/verifyExistingEmails.ts';
-import { attachSocket, endSockets } from './socket.ts';
+import { attachSocket, endSockets, pushToUser } from './socket.ts';
 
 try {
   await connectDB(config.mongoUri);
@@ -44,7 +44,9 @@ const app = createApp({
   ice: config.ice,
   mailer: createMailer(config.mail),
   publicUrl: config.publicUrl,
-  adminEmails: config.adminEmails
+  adminEmails: config.adminEmails,
+  // `io` exists by the time anyone can like or comment
+  pushNotification: (recipient, data) => pushToUser(io, recipient, data)
 });
 httpServer.on('request', app);
 const io = attachSocket(httpServer, sessionMiddleware);
