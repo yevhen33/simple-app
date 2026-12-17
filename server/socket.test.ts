@@ -5,6 +5,7 @@ import supertest from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.ts';
 import { logger } from './lib/logger.ts';
+import { ChatMessage } from './models/ChatMessage.ts';
 import { User } from './models/User.ts';
 import {
   attachSocket,
@@ -256,7 +257,13 @@ describe('chat socket', () => {
     );
     annSocket.emit('chat message', { message: 'hi', name: 'Bob', userId: bob.userId });
 
-    expect(await received).toEqual({ message: 'hi', name: 'Ann', userId: ann.userId });
+    expect(await received).toEqual({
+      _id: expect.any(String),
+      created: expect.any(String),
+      message: 'hi',
+      name: 'Ann',
+      userId: ann.userId
+    });
   });
 });
 
@@ -431,5 +438,20 @@ describe('video-call rooms', () => {
     const announced = next<string>(observer, 'user-connected');
     again.emit('join-room', VIDEO_ROOM, 'peer-a');
     expect(await announced).toBe('peer-a');
+  });
+});
+
+describe('chat messages are kept', () => {
+  it('saves a sent message, so it is in the history afterwards', async () => {
+    const ann = await signIn('ann@example.com', 'Ann');
+    const socket = client(ann.cookie);
+    await connected(socket);
+    const received = next<{ _id: string }>(socket, 'chat message');
+    socket.emit('chat message', { message: '  kept  ' });
+
+    const { _id } = await received;
+    const saved = await ChatMessage.findById(_id);
+    expect(saved?.text).toBe('kept');
+    expect(String(saved?.author)).toBe(ann.userId);
   });
 });

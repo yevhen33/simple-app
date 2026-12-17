@@ -38,6 +38,7 @@ const app = createApp({
   // `io` is created below from this app's server; sign-outs only happen once it is listening
   onSessionEnded: ended => endSockets(io, ended),
   trustProxy: config.trustProxy,
+  authRateLimit: { limit: config.authRateLimit, windowMs: 15 * 60 * 1000 },
   hsts: config.isProduction && config.secureCookie,
   httpServer,
   ice: config.ice,

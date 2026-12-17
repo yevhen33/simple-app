@@ -11,6 +11,7 @@ import type {
   User,
   UserPreview
 } from '../../types.ts';
+import type { ChatMessage } from './chat-service/chatSocket.ts';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -111,6 +112,9 @@ export function toCurrentUser(user: User): CurrentUser {
     emailVerified: user.emailVerified !== false
   };
 }
+
+/** Chat history messages per request (the server's maximum). */
+export const CHAT_PAGE_SIZE = 50;
 
 /** Page size for the users and comments lists; the server allows at most 50. */
 export const LIST_PAGE_SIZE = 20;
@@ -230,6 +234,12 @@ export const DataService = {
   // ---------- users ----------
   /** Ends the server session; local state is cleared separately by `clearSession`. */
   signOut: () => sendRequest<null>('/session', 'DELETE'),
+  /** Chat history, newest first; `before` is the id of the oldest message already shown. */
+  getChatMessages: (before?: string) =>
+    sendRequest<ChatMessage[]>(
+      `/chat/messages${pageQuery({ limit: CHAT_PAGE_SIZE, before })}`,
+      'GET'
+    ),
   /** STUN/TURN servers for video calls; TURN credentials are short-lived and per user. */
   getIceServers: () => sendRequest<RTCIceServer[]>('/ice-servers', 'GET'),
   /** Everyone but the signed-in user, one page at a time; public profiles only. */

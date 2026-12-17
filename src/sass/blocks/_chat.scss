@@ -180,3 +180,18 @@
     }
   }
 }
+
+.chat-earlier {
+  display: block;
+  margin: 0 auto 12px;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+}

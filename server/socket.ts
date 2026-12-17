@@ -5,6 +5,7 @@ import { Server } from 'socket.io';
 import { sessionVersionFilter, type SessionEnded } from './lib/auth.ts';
 import { logger } from './lib/logger.ts';
 import { createTokenBucket, type TokenBucketOptions } from './lib/tokenBucket.ts';
+import { ChatMessage } from './models/ChatMessage.ts';
 import { User } from './models/User.ts';
 
 interface ChatUser {
@@ -12,14 +13,17 @@ interface ChatUser {
   name: string;
 }
 
-interface ChatMessage extends ChatUser {
+/** A chat message as clients see it, live and in the history. */
+export interface ChatMessagePayload extends ChatUser {
+  _id: string;
   message: string;
+  created: string;
 }
 
 export interface ServerToClientEvents {
   updateUsers: (count: number) => void;
   newUserConnect: (data: { descr: string }) => void;
-  'chat message': (data: ChatMessage) => void;
+  'chat message': (data: ChatMessagePayload) => void;
   'user-connected': (peerId: string) => void;
   'user-disconnected': (peerId: string) => void;
 }
@@ -162,6 +166,7 @@ export function attachSocket(
     });
 
     const chatAllowed = createTokenBucket(chatRate);
+    let sending: Promise<void> = Promise.resolve();
     socket.on('chat message', data => {
       // Only the text comes from the client; the sender is the signed-in user
       const raw: unknown = data?.message;
@@ -174,7 +179,22 @@ export function attachSocket(
       }
       // Over the limit the message is dropped: one client must not flood everyone's chat
       if (!chatAllowed()) return;
-      io.emit('chat message', { message, ...chatUser });
+      // Saved first, so a message everyone saw is also in the history; one sender's
+      // messages are saved one after another so they arrive in the order they were sent
+      sending = sending.then(async () => {
+        try {
+          const saved = await ChatMessage.create({ author: chatUser.userId, text: message });
+          io.emit('chat message', {
+            _id: saved._id.toString(),
+            message,
+            created: saved.created.toISOString(),
+            ...chatUser
+          });
+        } catch (err) {
+          logger.error({ err }, 'Saving a chat message failed');
+          socket.emit('newUserConnect', { descr: 'Your message was not sent, please try again' });
+        }
+      });
     });
 
     let videoPeer: string | undefined;

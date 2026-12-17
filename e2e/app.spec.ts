@@ -129,14 +129,22 @@ test('two users chat and see each other on video', async ({ browser }) => {
 
   await ann.goto('/#chat');
   await bob.goto('/#chat');
+  // The history keeps messages of earlier runs against the same server
+  const toBob = `Hi Bob ${Date.now()}`;
+  const toAnn = `Hi Ann ${Date.now()}`;
 
-  await ann.locator('form#chat input[name=message]').fill('Hi Bob');
+  await ann.locator('form#chat input[name=message]').fill(toBob);
   await ann.locator('form#chat button.btn').click();
-  await expect(bob.locator('.chat-message_text', { hasText: 'Hi Bob' })).toBeVisible();
+  await expect(bob.locator('.chat-message_text', { hasText: toBob })).toBeVisible();
 
-  await bob.locator('form#chat input[name=message]').fill('Hi Ann');
+  await bob.locator('form#chat input[name=message]').fill(toAnn);
   await bob.locator('form#chat button.btn').click();
-  await expect(ann.locator('.chat-message_text', { hasText: 'Hi Ann' })).toBeVisible();
+  await expect(ann.locator('.chat-message_text', { hasText: toAnn })).toBeVisible();
+
+  // Both messages come back from the history after a reload, once each
+  await ann.reload();
+  await expect(ann.locator('.chat-message_text', { hasText: toBob })).toHaveCount(1);
+  await expect(ann.locator('.chat-message_text', { hasText: toAnn })).toHaveCount(1);
 
   // Own camera plus the other person's stream
   for (const page of [ann, bob]) {
