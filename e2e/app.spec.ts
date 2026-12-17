@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { lastEmailedLink } from './outbox.ts';
 
 const PHOTO = path.join(import.meta.dirname, 'photo.png');
 const PASSWORD = 'secret123';
@@ -30,14 +31,44 @@ async function logIn(page: Page, login: string): Promise<void> {
   await expect(page).toHaveURL(/#\/$/);
 }
 
-/** A signed-in user in a browser context of their own (own cookies, own camera). */
+/** Opens the link from the confirmation email, as the user would from their inbox. */
+async function confirmEmail(page: Page, login: string): Promise<void> {
+  let link: string | null = null;
+  await expect.poll(async () => (link = await lastEmailedLink(login, 'confirm'))).not.toBeNull();
+  await page.goto(`/${link}`);
+  await expect(page.getByRole('heading', { name: 'Email confirmed' })).toBeVisible();
+}
+
+/** A signed-in, confirmed user in a browser context of their own (own cookies, own camera). */
 async function newUser(browser: Browser, name: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   const login = uniqueLogin(name);
   await signUp(page, login, name);
   await logIn(page, login);
+  await confirmEmail(page, login);
+  await page.goto('/#/');
   return page;
 }
+
+test('a new account confirms its email before posting', async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage();
+  const login = uniqueLogin('Una');
+  await signUp(page, login, 'Una');
+  await logIn(page, login);
+
+  const banner = page.getByRole('region', { name: 'Email confirmation' });
+  await expect(banner).toContainText(login);
+  await page.goto('/#post');
+  const form = page.locator('form');
+  await form.locator('[name=title]').fill('Too early');
+  await form.locator('input[name=photo]').setInputFiles(PHOTO);
+  await form.locator('button.btn').click();
+  await expect(form.locator('.form-error')).toHaveText(/Confirm your email first/);
+
+  await confirmEmail(page, login);
+  await page.goto('/#feed');
+  await expect(banner).toHaveCount(0);
+});
 
 test('sign up, log in, post, like and comment', async ({ browser }) => {
   const page = await newUser(browser, 'Ann');

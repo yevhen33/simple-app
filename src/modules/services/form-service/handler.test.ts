@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { logPage } from '../../views/templates/logPage.ts';
-import { DataService } from '../dataService.ts';
+import { ERRORSFORM } from '../../helper/variables.ts';
+import { ApiError, DataService } from '../dataService.ts';
 
 function renderLogin() {
   const page = logPage();
@@ -53,7 +54,8 @@ describe('login form', () => {
       _id: 'u1',
       login: 'ann@example.com',
       name: 'Ann',
-      photo: ''
+      photo: '',
+      emailVerified: true
     });
     expect(window.location.hash).toBe('#/');
   });
@@ -80,5 +82,17 @@ describe('login form', () => {
     await submit();
 
     expect(findUser).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a form sent before the email is confirmed', () => {
+  it('says to confirm the email instead of a generic error', async () => {
+    vi.spyOn(DataService, 'findUser').mockRejectedValue(new ApiError(403, 'Email not confirmed'));
+    const { form, fill, submit } = renderLogin();
+    fill('login', 'ann@example.com');
+    fill('password', 'secret123');
+    await submit();
+
+    expect(form.querySelector('.form-error')?.textContent).toBe(ERRORSFORM.emailNotConfirmed);
   });
 });

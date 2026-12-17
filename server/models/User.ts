@@ -32,6 +32,11 @@ const userSchema = new Schema({
   password: { type: String, required: true, select: false },
   // Bumped on a password change; sessions signed in under an older value are refused
   sessionVersion: { type: Number, default: 0, select: false },
+  // Accounts from before confirmation existed are marked confirmed by a start-up migration
+  emailVerified: { type: Boolean, default: false },
+  // A pending email confirmation: SHA-256 of the emailed token
+  emailTokenHash: { type: String, select: false },
+  emailTokenExpires: { type: Date, select: false },
   // A pending password reset: SHA-256 of the emailed token (never the token itself)
   resetTokenHash: { type: String, select: false },
   resetTokenExpires: { type: Date, select: false },

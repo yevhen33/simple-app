@@ -4,6 +4,7 @@ import { chatPage } from '../views/models/pages/chatView.ts';
 import { commentsFeel } from '../views/models/pages/commentFeelView.ts';
 import { error, type View } from '../views/models/pages/baseView.ts';
 import { photoFilter } from '../views/models/pages/imgFiltersView.ts';
+import { confirmEmail } from '../views/models/pages/confirmEmailView.ts';
 import { logInPage } from '../views/models/pages/loginView.ts';
 import { forgotPassword, resetPassword } from '../views/models/pages/passwordResetView.ts';
 import { userNewPost } from '../views/models/pages/newPostView.ts';
@@ -45,6 +46,7 @@ export const routes = new Map<string, Route>([
   ['register', route(registerPage, anyone, 'Register', 'Register Page')],
   ['forgot', route(forgotPassword, anyone, 'Forgot password', 'Ask for a password reset link')],
   ['reset', route(resetPassword, anyone, 'New password', 'Choose a new password')],
+  ['confirm', route(confirmEmail, anyone, 'Confirm email', 'Confirm your email address')],
   ['change', route(userChange, signedIn, 'Change', 'Change Page')],
   ['feed', route(postFeed, signedIn, 'Feed', 'Post Feed Page')],
   ['post', route(userNewPost, signedIn, 'Add Post', 'New Post Page')],

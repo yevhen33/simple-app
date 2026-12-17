@@ -79,6 +79,7 @@ export const config = {
   publicUrl: publicUrl(),
   mail: {
     smtpUrl: process.env.SMTP_URL || undefined,
-    from: process.env.MAIL_FROM || 'Simple App <no-reply@localhost>'
+    from: process.env.MAIL_FROM || 'Simple App <no-reply@localhost>',
+    outboxFile: process.env.MAIL_OUTBOX_FILE || undefined
   }
 };

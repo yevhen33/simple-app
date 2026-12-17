@@ -10,6 +10,7 @@ import { scheduleOrphanCleanup } from './lib/orphanUploads.ts';
 import { handleShutdownSignals } from './lib/shutdown.ts';
 import { renameFields } from './migrations/renameFields.ts';
 import { stripUploadsPrefix } from './migrations/stripUploadsPrefix.ts';
+import { verifyExistingEmails } from './migrations/verifyExistingEmails.ts';
 import { attachSocket, endSockets } from './socket.ts';
 
 try {
@@ -18,6 +19,7 @@ try {
   // Field names first: the prefix migration works on the new ones
   await renameFields(logger);
   await stripUploadsPrefix(logger);
+  await verifyExistingEmails(logger);
 } catch (err) {
   logger.fatal({ err }, 'Could not connect to MongoDB or migrate its data');
   process.exit(1);

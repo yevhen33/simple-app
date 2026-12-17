@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll } from 'vitest';
 import { createApp } from '../app.ts';
 import { createSessionMiddleware } from '../lib/auth.ts';
 import type { Email } from '../lib/mail.ts';
+import { User } from '../models/User.ts';
 
 /** Call after the in-memory MongoDB is connected: sessions are stored there. */
 export function testSession(secureCookie = false) {
@@ -62,15 +63,24 @@ export function setupTestApp() {
   return ctx;
 }
 
+/**
+ * Signs up through the API. The address counts as confirmed unless `confirmed` is false,
+ * as if the user had opened the emailed link: most tests are not about confirmation.
+ */
 export async function registerUser(
   request: ReturnType<typeof supertest>,
-  overrides: Record<string, string> = {}
+  overrides: Record<string, string> = {},
+  { confirmed = true }: { confirmed?: boolean } = {}
 ) {
   const fields = { login: 'ann@example.com', name: 'Ann', password: 'secret123', ...overrides };
   const req = request.post('/api/users');
   for (const [key, value] of Object.entries(fields)) req.field(key, value);
   const res = await req;
-  return res.body as { _id: string; login: string; name: string };
+  const user = res.body as { _id: string; login: string; name: string };
+  if (confirmed && res.status === 201) {
+    await User.updateOne({ _id: user._id }, { emailVerified: true });
+  }
+  return user;
 }
 
 /** Puts a file into the uploads folder, as `/api/upload-img` would; returns the stored name. */
@@ -80,8 +90,12 @@ export async function placeUpload(ctx: TestApp, name: string): Promise<string> {
 }
 
 /** Registers a user and returns a client that keeps their session cookie. */
-export async function signUp(ctx: TestApp, overrides: Record<string, string> = {}) {
-  const user = await registerUser(ctx.request, overrides);
+export async function signUp(
+  ctx: TestApp,
+  overrides: Record<string, string> = {},
+  options: { confirmed?: boolean } = {}
+) {
+  const user = await registerUser(ctx.request, overrides, options);
   const agent = supertest.agent(ctx.app);
   const res = await agent
     .post('/api/session')

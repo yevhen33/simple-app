@@ -66,7 +66,7 @@ docker run -d --name simple-app -p 5000:5000 \
 - `GET /health` answers 200 while the process is up and MongoDB is connected, 503 otherwise; the image's `HEALTHCHECK` uses it.
 - On `SIGTERM` (e.g. `docker stop`) the server stops accepting connections, lets requests in flight finish (up to 10 s), closes the chat sockets and MongoDB, then exits.
 - Video calls use the app's own PeerJS signalling server at `/peerjs` (signed-in users only). For calls across networks, run a TURN server such as coturn and set `TURN_URLS` plus `TURN_SECRET` (coturn `use-auth-secret` / `static-auth-secret`), or fixed `TURN_USERNAME` / `TURN_CREDENTIAL`. Without TURN, calls behind symmetric NAT (many mobile and corporate networks) fail.
-- Email (password reset) goes through `SMTP_URL` (e.g. `smtps://user:pass@smtp.example.com:465`) from `MAIL_FROM`; links point to `PUBLIC_URL`, which is required in production once SMTP is set. Without `SMTP_URL` the email is written to the server log instead, which is enough to try the reset locally.
+- New accounts confirm their email from a 24-hour link before they can post, comment or chat; accounts made before confirmation existed count as confirmed (a start-up migration). Email (password reset, confirmation) goes through `SMTP_URL` (e.g. `smtps://user:pass@smtp.example.com:465`) from `MAIL_FROM`; links point to `PUBLIC_URL`, which is required in production once SMTP is set. Without `SMTP_URL` the email is written to the server log instead (and to `MAIL_OUTBOX_FILE` as JSON lines when set), which is enough to try it locally.
 - Logs are JSON lines on stdout (pino), one per request with its `X-Request-Id` (taken from the proxy when it sends one). `LOG_LEVEL` sets the level (`info` by default).
 
 ## Scripts
@@ -113,6 +113,7 @@ sign-up photo upload needs a session. Lists take `?page=&limit=` (20 by default,
 | `POST /api/session` · `DELETE /api/session` · `GET /api/me`                 | log in (401 on a wrong password), log out, who am I                                                 |
 | `GET /api/ice-servers`                                                      | STUN/TURN servers for video calls                                                                   |
 | `POST /api/password-resets` · `POST /api/password-resets/:token`            | email a one-hour, one-time reset link (always 202) · set the new password (signs out every session) |
+| `POST /api/email-confirmations` · `POST /api/email-confirmations/:token`    | email the confirmation link again (signed in, 5 an hour) · confirm the address (no session needed)  |
 | `POST /api/users` · `GET /api/users`                                        | sign up (409 when the login is taken) · everyone else, public profiles                              |
 | `GET`, `PATCH`, `DELETE /api/users/:id`                                     | a profile (full only for yourself) · change or delete your own                                      |
 | `POST /api/uploads`                                                         | store an image (field `image`), answers `{ "name": "…" }`                                           |

@@ -1,4 +1,5 @@
 import { ERRORSFORM, FORMS } from '../../helper/variables.ts';
+import { ApiError } from '../dataService.ts';
 import { submitForms } from '../../helper/utils/validation.ts';
 import { loginUser } from './auth/userLogin.ts';
 import { requestPasswordReset, resetPassword } from './auth/passwordReset.ts';
@@ -52,6 +53,10 @@ export async function handleFormSubmit(e: SubmitEvent): Promise<void> {
   try {
     await ACTIONS[form.id](form);
   } catch (err) {
+    if (err instanceof ApiError && err.status === 403 && err.message === 'Email not confirmed') {
+      showFormError(form, ERRORSFORM.emailNotConfirmed);
+      return;
+    }
     console.error(`Form "${form.id}" failed`, err);
     showFormError(form, ERRORSFORM.something);
   } finally {
