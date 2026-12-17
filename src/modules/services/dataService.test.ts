@@ -166,7 +166,14 @@ describe('loadCurrentUser', () => {
     const user = await DataService.loadCurrentUser();
 
     expect(fetchMock).toHaveBeenCalledWith('/api/me');
-    expect(user).toEqual({ _id: 'u1', login: 'a@b.c', name: 'Ann', photo: 'user-1.png' });
+    expect(user).toEqual({
+      _id: 'u1',
+      login: 'a@b.c',
+      name: 'Ann',
+      photo: 'user-1.png',
+      // A server without the field: counted as confirmed
+      emailVerified: true
+    });
     expect(DataService.getCurrent()).toEqual(user);
   });
 

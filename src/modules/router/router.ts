@@ -1,4 +1,6 @@
 import { qs } from '../helper/utils/dom.ts';
+import { DataService } from '../services/dataService.ts';
+import { confirmBanner } from '../views/templates/confirmEmail.ts';
 import { notFound, routes, type Route } from './routs.ts';
 
 export interface Location {
@@ -44,5 +46,5 @@ export async function locationHandler(): Promise<void> {
   }
   // A newer navigation started while this page was loading
   if (current !== renderId) return;
-  qs(document, '#root').replaceChildren(page);
+  qs(document, '#root').replaceChildren(...confirmBanner(DataService.getCurrent()), page);
 }

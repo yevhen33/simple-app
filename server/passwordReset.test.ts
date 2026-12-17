@@ -11,8 +11,9 @@ const requestReset = (login = LOGIN) => app.request.post('/api/password-resets')
 
 /** The token from the last emailed link. */
 async function emailedToken(): Promise<string> {
-  await vi.waitFor(() => expect(app.outbox).toHaveLength(1));
-  const match = /#reset:([\w-]+)/.exec(app.outbox[0]?.text ?? '');
+  const resets = () => app.outbox.filter(email => email.subject === 'Reset your password');
+  await vi.waitFor(() => expect(resets()).toHaveLength(1));
+  const match = /#reset:([\w-]+)/.exec(resets()[0]?.text ?? '');
   if (!match?.[1]) throw new Error('No reset link in the email');
   return match[1];
 }
@@ -29,8 +30,9 @@ describe('password reset', () => {
     expect((await requestReset('ANN@example.com')).status).toBe(202);
 
     const token = await emailedToken();
-    expect(app.outbox[0]).toMatchObject({ to: LOGIN, subject: 'Reset your password' });
-    expect(app.outbox[0]?.text).toContain(`https://app.example/#reset:${token}`);
+    const email = app.outbox.find(sent => sent.subject === 'Reset your password');
+    expect(email?.to).toBe(LOGIN);
+    expect(email?.text).toContain(`https://app.example/#reset:${token}`);
 
     expect((await reset(token)).status).toBe(204);
     expect((await login('brand-new-pass')).status).toBe(200);

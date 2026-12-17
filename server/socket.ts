@@ -37,6 +37,8 @@ type InterServerEvents = Record<string, never>;
 interface SocketData {
   user: ChatUser;
   sessionId: string;
+  /** Read when the socket connects; the chat page reconnects after confirming. */
+  emailVerified: boolean;
 }
 
 export type ChatServer = Server<
@@ -118,7 +120,7 @@ export function attachSocket(
       return;
     }
     const version = sessionVersionFilter(request.session?.sessionVersion);
-    User.findOne({ _id: userId, sessionVersion: version }, { name: 1 })
+    User.findOne({ _id: userId, sessionVersion: version }, { name: 1, emailVerified: 1 })
       .then(user => {
         if (!user) {
           next(new Error(UNAUTHORIZED));
@@ -126,6 +128,7 @@ export function attachSocket(
         }
         socket.data.user = { userId, name: user.name };
         socket.data.sessionId = sessionId;
+        socket.data.emailVerified = user.emailVerified;
         next();
       })
       .catch((err: unknown) => {
@@ -165,6 +168,10 @@ export function attachSocket(
       if (typeof raw !== 'string') return;
       const message = raw.trim();
       if (message === '' || message.length > MAX_CHAT_MESSAGE) return;
+      if (!socket.data.emailVerified) {
+        socket.emit('newUserConnect', { descr: 'Confirm your email to write in the chat' });
+        return;
+      }
       // Over the limit the message is dropped: one client must not flood everyone's chat
       if (!chatAllowed()) return;
       io.emit('chat message', { message, ...chatUser });

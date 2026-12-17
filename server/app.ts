@@ -23,6 +23,7 @@ import { Comment } from './models/Comment.ts';
 import { Post } from './models/Post.ts';
 import { commentRoutes } from './routes/comments.ts';
 import type { RouteContext } from './routes/context.ts';
+import { emailConfirmationRoutes } from './routes/emailConfirmations.ts';
 import { passwordResetRoutes } from './routes/passwordResets.ts';
 import { postRoutes } from './routes/posts.ts';
 import { sessionRoutes } from './routes/session.ts';
@@ -128,6 +129,7 @@ export function createApp({
   api.use(
     sessionRoutes(context),
     passwordResetRoutes(context),
+    emailConfirmationRoutes(context),
     userRoutes(context),
     uploadRoutes(context),
     postRoutes(context),

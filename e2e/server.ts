@@ -2,10 +2,11 @@
  * The production server against a throwaway in-memory MongoDB and uploads folder,
  * for the Playwright tests. Expects a built client (`npm run build`).
  */
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MongoMemoryServer } from 'mongodb-memory-server';
+import { OUTBOX_FILE } from './outbox.ts';
 
 const mongo = await MongoMemoryServer.create();
 process.env.MONGODB_URI = mongo.getUri('e2e');
@@ -16,5 +17,8 @@ process.env.SESSION_SECRET ??= 'e2e-session-secret';
 process.env.SECURE_COOKIE = 'false';
 // Two browsers on one machine find each other without a STUN server
 process.env.STUN_URLS = '';
+// The tests read confirmation links from here, as a user would from their inbox
+process.env.MAIL_OUTBOX_FILE = OUTBOX_FILE;
+await writeFile(OUTBOX_FILE, '');
 
 await import('../server/index.ts');

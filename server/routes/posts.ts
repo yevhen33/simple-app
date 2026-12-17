@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { currentUserId, requireAuth } from '../lib/auth.ts';
+import { requireConfirmedEmail } from '../lib/emailConfirmation.ts';
 import { HttpError } from '../lib/httpError.ts';
 import { requireUsableUpload } from '../lib/images.ts';
 import {
@@ -54,7 +55,7 @@ export function postRoutes({ uploadsDir, upload, deletePostCascade }: RouteConte
     res.json(await Post.countDocuments(authorFilter(req.query)));
   });
 
-  router.post('/posts', formFields(upload), async (req, res) => {
+  router.post('/posts', requireConfirmedEmail, formFields(upload), async (req, res) => {
     const body = fields(req);
     const imageSrc = requireString(body, 'imageSrc');
     await requireUsableUpload(uploadsDir, imageSrc, currentUserId(req), { allowEmpty: false });

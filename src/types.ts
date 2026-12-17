@@ -6,13 +6,15 @@ export interface UserPreview {
 
 export interface User extends UserPreview {
   login: string;
+  /** False until the emailed link is opened; older servers leave it out. */
+  emailVerified?: boolean;
   gender: string;
   date: string;
   created: string;
 }
 
 /** What the client keeps in memory about the signed-in user, loaded from /api/me. */
-export type CurrentUser = Pick<User, '_id' | 'login' | 'name' | 'photo'>;
+export type CurrentUser = Pick<User, '_id' | 'login' | 'name' | 'photo' | 'emailVerified'>;
 
 export interface Post {
   _id: string;

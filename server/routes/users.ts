@@ -6,6 +6,7 @@ import {
   saveSession,
   signOut
 } from '../lib/auth.ts';
+import { sendConfirmation } from '../lib/emailConfirmation.ts';
 import { HttpError } from '../lib/httpError.ts';
 import { requireUsableUpload } from '../lib/images.ts';
 import { checkPassword, hashPassword, requireValidNewPassword } from '../lib/password.ts';
@@ -37,13 +38,8 @@ async function requireCurrentPassword(userId: string, currentPassword: string | 
 }
 
 /** Sign-up, the users list, one profile, profile changes and account deletion. */
-export function userRoutes({
-  uploadsDir,
-  upload,
-  authRateLimit,
-  onSessionEnded,
-  deletePostCascade
-}: RouteContext): Router {
+export function userRoutes(context: RouteContext): Router {
+  const { uploadsDir, upload, authRateLimit, onSessionEnded, deletePostCascade } = context;
   const router = Router();
   const signUpLimiter = createRateLimiter(authRateLimit);
 
@@ -64,6 +60,7 @@ export function userRoutes({
       name: requireString(body, 'name'),
       password: await hashPassword(newPassword)
     });
+    await sendConfirmation(context, user);
     const { password: _password, sessionVersion: _version, ...safeUser } = user.toObject();
     res.status(201).json(safeUser);
   });

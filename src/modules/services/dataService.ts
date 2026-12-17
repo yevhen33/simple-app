@@ -103,7 +103,13 @@ function announceSessionChange(): void {
 let currentUser: CurrentUser | null = null;
 
 export function toCurrentUser(user: User): CurrentUser {
-  return { _id: user._id, login: user.login, name: user.name, photo: user.photo ?? '' };
+  return {
+    _id: user._id,
+    login: user.login,
+    name: user.name,
+    photo: user.photo ?? '',
+    emailVerified: user.emailVerified !== false
+  };
 }
 
 /** Page size for the users and comments lists; the server allows at most 50. */
@@ -234,6 +240,10 @@ export const DataService = {
     sendRequest<{ status: string }>('/password-resets', 'POST', { login }),
   resetPassword: (token: string, password: string) =>
     sendRequest<null>(`/password-resets/${id(token)}`, 'POST', { password }),
+  /** Opens the link from the confirmation email; works without a session. */
+  confirmEmail: (token: string) => sendRequest<null>(`/email-confirmations/${id(token)}`, 'POST'),
+  /** Emails the signed-in user a new confirmation link. */
+  resendConfirmation: () => sendRequest<{ status: string }>('/email-confirmations', 'POST'),
   /** Signs in; false for a wrong login or password. */
   findUser: async (params: { login: string; password: string }): Promise<User | false> => {
     try {

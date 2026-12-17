@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { currentUserId, requireAuth } from '../lib/auth.ts';
+import { requireConfirmedEmail } from '../lib/emailConfirmation.ts';
 import { HttpError } from '../lib/httpError.ts';
 import {
   FORBIDDEN,
@@ -64,21 +65,26 @@ export function commentRoutes({ upload }: RouteContext): Router {
     res.json(await Comment.countDocuments({ post: idParam(req) }));
   });
 
-  router.post('/posts/:id/comments', formFields(upload), async (req, res) => {
-    const postId = idParam(req);
-    if (!(await Post.exists({ _id: postId }))) throw new HttpError(404, 'Post not found');
-    const body = fields(req);
-    const parentId = optionalString(body, 'parentId') || undefined;
-    if (parentId !== undefined) await requireParent(postId, parentId);
-    const comment = await Comment.create({
-      content: requireString(body, 'content'),
-      author: currentUserId(req),
-      post: postId,
-      parentId: parentId
-    });
-    await comment.populate([populateUser('author'), { path: 'post' }]);
-    res.status(201).json(comment);
-  });
+  router.post(
+    '/posts/:id/comments',
+    requireConfirmedEmail,
+    formFields(upload),
+    async (req, res) => {
+      const postId = idParam(req);
+      if (!(await Post.exists({ _id: postId }))) throw new HttpError(404, 'Post not found');
+      const body = fields(req);
+      const parentId = optionalString(body, 'parentId') || undefined;
+      if (parentId !== undefined) await requireParent(postId, parentId);
+      const comment = await Comment.create({
+        content: requireString(body, 'content'),
+        author: currentUserId(req),
+        post: postId,
+        parentId: parentId
+      });
+      await comment.populate([populateUser('author'), { path: 'post' }]);
+      res.status(201).json(comment);
+    }
+  );
 
   router.get('/comments/:id', async (req, res) => {
     const comment = await Comment.findById(idParam(req));

@@ -260,6 +260,29 @@ describe('chat socket', () => {
   });
 });
 
+describe('chat before the email is confirmed', () => {
+  it('tells the sender to confirm and sends nothing to others', async () => {
+    const ann = await signIn('ann@example.com', 'Ann');
+    const bob = await signIn('bob@example.com', 'Bob');
+    await User.updateOne({ _id: ann.userId }, { emailVerified: false });
+    const annSocket = client(ann.cookie);
+    const bobSocket = client(bob.cookie);
+    await Promise.all([connected(annSocket), connected(bobSocket)]);
+    const seen: string[] = [];
+    bobSocket.on('chat message', (data: { message: string }) => seen.push(data.message));
+
+    const notice = next<{ descr: string }>(annSocket, 'newUserConnect');
+    annSocket.emit('chat message', { message: 'hi' });
+
+    expect((await notice).descr).toMatch(/Confirm your email/);
+    // A confirmed message sent after it arrives first if the first one was broadcast
+    const later = next<{ message: string }>(bobSocket, 'chat message');
+    bobSocket.emit('chat message', { message: 'from bob' });
+    expect((await later).message).toBe('from bob');
+    expect(seen).toEqual(['from bob']);
+  });
+});
+
 describe('chat limits', () => {
   async function chatPair() {
     const ann = await signIn('ann@example.com', 'Ann');
