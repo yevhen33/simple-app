@@ -74,6 +74,8 @@ describe('password reset', () => {
     await requestReset();
     const first = await emailedToken();
     app.outbox.length = 0;
+    // As if the 5-minute cooldown had passed
+    await User.updateOne({ login: LOGIN }, { $unset: { resetEmailLog: 1 } });
     await requestReset();
     const second = await emailedToken();
     expect((await reset(first)).status).toBe(400);
@@ -112,5 +114,46 @@ describe('password reset of an unconfirmed account', () => {
     const user = await User.findOne({ login: LOGIN }).select('+emailTokenHash');
     expect(user?.emailVerified).toBe(true);
     expect(user?.emailTokenHash).toBeUndefined();
+  });
+});
+
+describe('reset emails per address', () => {
+  const resetEmails = () => app.outbox.filter(email => email.subject === 'Reset your password');
+
+  it('sends at most one every 5 minutes, with the same answer, and keeps the first link', async () => {
+    await signUp(app);
+    await requestReset();
+    const first = await emailedToken();
+
+    const again = await requestReset();
+    expect(again.status).toBe(202);
+    expect(again.body).toEqual({ status: 'If the account exists, an email is on its way' });
+    expect(resetEmails()).toHaveLength(1);
+    // The link already sent still works
+    expect((await reset(first)).status).toBe(204);
+  });
+
+  it('sends at most 5 a day, however far apart', async () => {
+    await signUp(app);
+    const hour = 60 * 60 * 1000;
+    const earlier = [5, 4, 3, 2, 1].map(h => new Date(Date.now() - h * hour));
+    await User.updateOne({ login: LOGIN }, { resetEmailLog: earlier });
+
+    await requestReset();
+    expect(resetEmails()).toHaveLength(0);
+
+    // A day after the oldest one, one more is allowed
+    await User.updateOne(
+      { login: LOGIN },
+      { resetEmailLog: [new Date(Date.now() - 25 * hour), ...earlier.slice(1)] }
+    );
+    await requestReset();
+    await vi.waitFor(() => expect(resetEmails()).toHaveLength(1));
+  });
+
+  it('a confirmation email does not use up the reset budget', async () => {
+    await signUp(app, {}, { confirmed: false });
+    await requestReset();
+    await vi.waitFor(() => expect(resetEmails()).toHaveLength(1));
   });
 });

@@ -54,11 +54,24 @@ describe('email confirmation', () => {
 
   it('sends the link again, which replaces the old one', async () => {
     const { agent } = await signUp(app, {}, { confirmed: false });
+    // As if the cooldown after the sign-up email had passed
+    await User.updateOne({}, { $unset: { confirmEmailLog: 1 } });
     expect((await agent.post('/api/email-confirmations')).status).toBe(202);
     const [first = '', second = ''] = await confirmationTokens(2);
     expect((await confirm(first)).status).toBe(400);
     expect((await confirm(second)).status).toBe(204);
     expect((await agent.post('/api/email-confirmations')).status).toBe(409);
+  });
+
+  it('does not send again within 5 minutes of the last email', async () => {
+    const { agent } = await signUp(app, {}, { confirmed: false });
+    await confirmationTokens();
+
+    const res = await agent.post('/api/email-confirmations');
+
+    expect(res.status).toBe(429);
+    expect(res.body.error).toMatch(/try again in a few minutes/);
+    expect(app.outbox).toHaveLength(1);
   });
 
   it('resending needs a session', async () => {

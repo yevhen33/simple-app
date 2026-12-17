@@ -4,6 +4,7 @@ import { HttpError } from '../lib/httpError.ts';
 import { logger } from '../lib/logger.ts';
 import { hashPassword, requireValidNewPassword } from '../lib/password.ts';
 import { CASE_INSENSITIVE, fields, requireString } from '../lib/requests.ts';
+import { emailBudget } from '../lib/emailBudget.ts';
 import { createEmailToken, hashToken } from '../lib/tokens.ts';
 import { User } from '../models/User.ts';
 import { formFields, type RouteContext } from './context.ts';
@@ -25,10 +26,16 @@ export function passwordResetRoutes({
   router.post('/password-resets', limiter, formFields(upload), async (req, res) => {
     const login = requireString(fields(req), 'login').trim().toLowerCase();
     const { token, hash } = createEmailToken();
-    // A new request replaces an older link
+    const budget = emailBudget('reset');
+    // A new request replaces an older link, unless this address just got an email: then
+    // nothing changes, and the answer is the same so it tells nothing about the account
     const user = await User.findOneAndUpdate(
-      { login },
-      { resetTokenHash: hash, resetTokenExpires: new Date(Date.now() + RESET_TOKEN_TTL_MS) },
+      { login, ...budget.filter },
+      {
+        resetTokenHash: hash,
+        resetTokenExpires: new Date(Date.now() + RESET_TOKEN_TTL_MS),
+        ...budget.record
+      },
       { projection: { login: 1 } }
     ).collation(CASE_INSENSITIVE);
 

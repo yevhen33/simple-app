@@ -27,7 +27,9 @@ export function emailConfirmationRoutes(context: RouteContext): Router {
       const user = await User.findById(currentUserId(req), { login: 1, emailVerified: 1 });
       if (!user) throw new HttpError(401, 'Not signed in');
       if (user.emailVerified) throw new HttpError(409, 'Email already confirmed');
-      await sendConfirmation(context, user);
+      if (!(await sendConfirmation(context, user))) {
+        throw new HttpError(429, 'An email was sent a moment ago, try again in a few minutes');
+      }
       res.status(202).json({ status: 'Confirmation email sent' });
     }
   );
