@@ -7,7 +7,7 @@ import type { View } from './baseView.ts';
 
 class UserList implements View {
   async render(): Promise<HTMLElement> {
-    setPageLayout({ main: true, header: true });
+    setPageLayout({ main: true });
     DataService.requireCurrent();
     const wrapper = document.createElement('div');
     wrapper.innerHTML = '<h1>All Users Data</h1><br><br><br>';

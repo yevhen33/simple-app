@@ -31,7 +31,7 @@ export class UserPage implements View {
   }
 
   render(): HTMLElement {
-    setPageLayout({ main: true, header: true });
+    setPageLayout({ main: true });
     const element = this.template(DataService.requireCurrent());
     bindUserActions(element, '#login');
     return element;

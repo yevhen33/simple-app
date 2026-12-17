@@ -7,14 +7,24 @@ export function qs<T extends Element = HTMLElement>(parent: ParentNode, selector
 
 export interface PageLayout {
   main?: boolean;
-  header?: boolean;
   chats?: boolean;
 }
 
-/** Sets the root/header classes a page relies on for its layout. */
-export function setPageLayout({ main = false, header = false, chats = false }: PageLayout): void {
+/** Sets the root classes a page relies on for its layout. */
+export function setPageLayout({ main = false, chats = false }: PageLayout): void {
   const root = qs(document, '#root');
   root.classList.toggle('main', main);
   root.classList.toggle('chats', chats);
-  qs(document, 'header').classList.toggle('active', header);
+}
+
+/**
+ * Signed in: the whole header. Signed out: only the theme toggle; the menu and
+ * account controls are hidden, so neither the mouse nor Tab can reach them.
+ */
+export function setHeaderSignedIn(signedIn: boolean): void {
+  const header = qs(document, 'header');
+  header.classList.toggle('active', signedIn);
+  for (const element of header.querySelectorAll<HTMLElement>('nav, #exit-btn')) {
+    element.hidden = !signedIn;
+  }
 }

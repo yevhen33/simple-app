@@ -132,8 +132,6 @@ async function moderator(browser: Browser): Promise<Page> {
   expect([201, 409]).toContain(registered.status());
   await logIn(page, MODERATOR_LOGIN);
   if (registered.status() === 201) await confirmEmail(page, MODERATOR_LOGIN);
-  // The header is not clickable on the confirmation page yet (#51)
-  await page.goto('/#/');
   return page;
 }
 
@@ -219,7 +217,33 @@ test('two users chat and see each other on video', async ({ browser }) => {
   }
 });
 
-// Signed in: on signed-out pages the header is not clickable yet (#51)
+test('signed out, the header offers only the theme toggle, and it works', async ({ page }) => {
+  await page.goto('/#login');
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
+  await expect(page.locator('#exit-btn')).toBeHidden();
+  await expect(page.locator('#nav-notifications')).toBeHidden();
+
+  await page.locator('#theme-btn').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+  // Tab goes from the toggle into the form, never to controls nobody can see
+  await page.locator('#theme-btn').focus();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('form#user-login input[name=login]')).toBeFocused();
+  // The login form is not covered: its first field takes a click
+  await page.locator('form#user-login input[name=login]').click();
+});
+
+test('the confirmation page keeps the full header for a signed-in user', async ({ browser }) => {
+  const page = await newUser(browser, 'Di');
+  await page.goto('/#confirm:not-a-real-token');
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Post Feed' })
+    .click();
+  await expect(page).toHaveURL(/#feed$/);
+});
+
 test('the theme toggle cycles and survives a reload', async ({ browser }) => {
   const page = await newUser(browser, 'Cy');
   const html = page.locator('html');

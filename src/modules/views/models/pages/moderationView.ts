@@ -68,7 +68,7 @@ function reportCard(report: Report): HTMLElement {
 /** "#moderation": open reports for moderators. */
 class ModerationView implements View {
   async render(): Promise<HTMLElement> {
-    setPageLayout({ main: true, header: true });
+    setPageLayout({ main: true });
     if (!DataService.requireCurrent().isModerator) return errorPage();
 
     const wrapper = elementCreate({ elem: 'div', class: 'moderation' });

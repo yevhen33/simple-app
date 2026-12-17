@@ -83,7 +83,7 @@ class FeedView implements View {
   }
 
   render(): HTMLElement {
-    setPageLayout({ main: true, header: true });
+    setPageLayout({ main: true });
 
     const title = elementCreate({ elem: 'h1', class: 'feed-title', text: 'Feed all posts' });
     const postsWrapper = elementCreate({ elem: 'div', class: 'feed-wrapper' });

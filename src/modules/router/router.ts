@@ -1,4 +1,4 @@
-import { qs } from '../helper/utils/dom.ts';
+import { qs, setHeaderSignedIn } from '../helper/utils/dom.ts';
 import { DataService } from '../services/dataService.ts';
 import { confirmBanner } from '../views/templates/confirmEmail.ts';
 import {
@@ -54,6 +54,7 @@ export async function locationHandler(): Promise<void> {
   qs(document, '#root').replaceChildren(...confirmBanner(user), page);
   const moderationLink = document.querySelector<HTMLElement>('#nav-moderation');
   if (moderationLink) moderationLink.hidden = !user?.isModerator;
+  setHeaderSignedIn(Boolean(user));
   if (user) startNotifications();
   else stopNotifications();
 }

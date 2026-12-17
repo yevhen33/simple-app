@@ -77,7 +77,7 @@ class ChatView implements View {
   }
 
   render(): HTMLElement {
-    setPageLayout({ main: true, chats: true, header: true });
+    setPageLayout({ main: true, chats: true });
     const user = DataService.requireCurrent();
     const socket = openChatSocket();
     SocketService.connect(socket);
