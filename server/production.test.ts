@@ -1,8 +1,10 @@
 import { createServer, request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
+import { MongoClient } from 'mongodb';
 import mongoose from 'mongoose';
 import { describe, expect, it, vi } from 'vitest';
+import { createSessionMiddleware } from './lib/auth.ts';
 import { logger } from './lib/logger.ts';
 import { shutdown } from './lib/shutdown.ts';
 import { setupTestApp } from './test/setup.ts';
@@ -107,5 +109,21 @@ describe('graceful shutdown', () => {
 
     expect(await hanging).toBeInstanceOf(Error);
     expect(closeDatabase).toHaveBeenCalled();
+  });
+});
+
+describe('session store setup', () => {
+  it('logs a failed TTL index build instead of leaving an unhandled rejection', async () => {
+    const closed = new MongoClient('mongodb://127.0.0.1:1', { serverSelectionTimeoutMS: 50 });
+    await closed.close();
+    vi.spyOn(mongoose.connection, 'getClient').mockReturnValue(closed);
+    const logged = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+    createSessionMiddleware({ secret: 'test', secureCookie: false });
+
+    await vi.waitFor(() =>
+      expect(logged).toHaveBeenCalledWith(expect.anything(), 'Session store setup failed')
+    );
+    vi.restoreAllMocks();
   });
 });
