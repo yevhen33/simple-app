@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import { createUserRateLimiter, currentUserId, requireAuth } from '../lib/auth.ts';
+import { requireConfirmedEmail } from '../lib/emailConfirmation.ts';
 import { HttpError } from '../lib/httpError.ts';
 import { logger } from '../lib/logger.ts';
 import { fields, idParam, isDuplicateKeyError, paginate, requireString } from '../lib/requests.ts';
@@ -53,30 +54,37 @@ async function findTarget(
 export function reportRoutes({ moderation }: RouteContext): Router {
   const router = Router();
 
-  router.post('/reports', requireAuth, createUserRateLimiter(REPORT_LIMIT), async (req, res) => {
-    const body = fields(req);
-    const targetType = body.target;
-    if (!isReportTarget(targetType)) throw new HttpError(400, '"target" must be post or comment');
-    const id = requireString(body, 'id');
-    const reason = requireString(body, 'reason').trim();
-    const reporter = currentUserId(req);
+  router.post(
+    '/reports',
+    requireAuth,
+    requireConfirmedEmail,
+    createUserRateLimiter(REPORT_LIMIT),
+    async (req, res) => {
+      const body = fields(req);
+      const targetType = body.target;
+      if (!isReportTarget(targetType)) throw new HttpError(400, '"target" must be post or comment');
+      const id = requireString(body, 'id');
+      const reason = requireString(body, 'reason').trim();
+      const reporter = currentUserId(req);
 
-    const target = mongoose.isObjectIdOrHexString(id) ? await findTarget(targetType, id) : null;
-    if (!target)
-      throw new HttpError(404, `${targetType === 'post' ? 'Post' : 'Comment'} not found`);
-    if (target.author === reporter) throw new HttpError(400, 'You cannot report your own content');
+      const target = mongoose.isObjectIdOrHexString(id) ? await findTarget(targetType, id) : null;
+      if (!target)
+        throw new HttpError(404, `${targetType === 'post' ? 'Post' : 'Comment'} not found`);
+      if (target.author === reporter)
+        throw new HttpError(400, 'You cannot report your own content');
 
-    const duplicate = new HttpError(409, 'You have already reported this');
-    if (await Report.exists({ reporter, targetType, target: id })) throw duplicate;
-    try {
-      // The unique index still catches two reports sent at the same moment
-      const report = await Report.create({ reporter, targetType, target: id, reason });
-      res.status(201).json({ _id: report._id.toString(), status: report.status });
-    } catch (err) {
-      if (isDuplicateKeyError(err)) throw duplicate;
-      throw err;
+      const duplicate = new HttpError(409, 'You have already reported this');
+      if (await Report.exists({ reporter, targetType, target: id })) throw duplicate;
+      try {
+        // The unique index still catches two reports sent at the same moment
+        const report = await Report.create({ reporter, targetType, target: id, reason });
+        res.status(201).json({ _id: report._id.toString(), status: report.status });
+      } catch (err) {
+        if (isDuplicateKeyError(err)) throw duplicate;
+        throw err;
+      }
     }
-  });
+  );
 
   // Moderators only from here on
   router.use('/reports', requireAuth, async (req, _res, next) => {

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { deleteReportsFor } from '../models/Report.ts';
 import { Notification } from '../models/Notification.ts';
 import { notify } from '../lib/notifications.ts';
+import { onlyForPut } from '../lib/writeLimits.ts';
 import { logger } from '../lib/logger.ts';
 import mongoose from 'mongoose';
 import { currentUserId, requireAuth } from '../lib/auth.ts';
@@ -37,7 +38,12 @@ async function requireParent(postId: string, parentId: string): Promise<string> 
 }
 
 /** Comments of a post, and single comments with their likes. */
-export function commentRoutes({ upload, moderation, pushNotification }: RouteContext): Router {
+export function commentRoutes({
+  upload,
+  moderation,
+  pushNotification,
+  writeLimiters
+}: RouteContext): Router {
   const router = Router();
   router.use(['/posts/:id/comments', '/comments'], requireAuth);
 
@@ -74,6 +80,7 @@ export function commentRoutes({ upload, moderation, pushNotification }: RouteCon
   router.post(
     '/posts/:id/comments',
     requireConfirmedEmail,
+    writeLimiters.comments,
     formFields(upload),
     async (req, res) => {
       const postId = idParam(req);
@@ -149,7 +156,8 @@ export function commentRoutes({ upload, moderation, pushNotification }: RouteCon
 
   // PUT likes the comment as the signed-in user, DELETE takes the like back
   for (const method of ['put', 'delete'] as const) {
-    router[method]('/comments/:id/likes', async (req, res) => {
+    const guards = onlyForPut(method, requireConfirmedEmail, writeLimiters.likes);
+    router[method]('/comments/:id/likes', ...guards, async (req, res) => {
       const user = currentUserId(req);
       const update = method === 'put' ? { $addToSet: { likes: user } } : { $pull: { likes: user } };
       const comment = await Comment.findByIdAndUpdate(idParam(req), update, {

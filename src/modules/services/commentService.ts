@@ -1,5 +1,6 @@
 import type { Comment, CommentWithAuthor } from '../../types.ts';
 import { elementCreate } from '../helper/utils/elementCreate.ts';
+import { reportActionError } from '../helper/utils/toast.ts';
 import { commentFormEditView } from '../views/templates/comment-templates/commentFormEditView.ts';
 import { DataService } from './dataService.ts';
 import { PostService } from './post-service/postService.ts';
@@ -41,9 +42,14 @@ export const CommentService = {
 
     like.addEventListener('click', async () => {
       const wasLiked = like.classList.contains('like');
-      like.classList.toggle('like');
-      const likes = await DataService.updateCommentLikes(comment._id, !wasLiked);
-      CommentService.counterLikesComment(likeBlock, likes, comment._id);
+      like.classList.toggle('like', !wasLiked);
+      try {
+        const likes = await DataService.updateCommentLikes(comment._id, !wasLiked);
+        CommentService.counterLikesComment(likeBlock, likes, comment._id);
+      } catch (err) {
+        like.classList.toggle('like', wasLiked);
+        reportActionError('Comment like', err);
+      }
     });
     likeBlock.append(like);
     CommentService.counterLikesComment(likeBlock, comment.likes, comment._id);

@@ -1,5 +1,6 @@
 import type { ReportTarget } from '../../../types.ts';
 import { elementCreate } from '../../helper/utils/elementCreate.ts';
+import { reportActionError } from '../../helper/utils/toast.ts';
 import { ApiError, DataService } from '../dataService.ts';
 
 /** Asks why, sends the report and says on the button how it went. */
@@ -20,7 +21,7 @@ export function reportButton(target: ReportTarget, targetId: string): HTMLButton
           button.textContent = 'Already reported';
           return;
         }
-        console.error('Reporting failed', err);
+        reportActionError('Reporting', err);
         button.textContent = 'Report failed, try again';
         button.disabled = false;
       });

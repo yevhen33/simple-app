@@ -25,6 +25,7 @@ import { deletePostCascade } from './lib/accounts.ts';
 import { notificationRoutes } from './routes/notifications.ts';
 import type { PushNotification } from './lib/notifications.ts';
 import { createModeration } from './lib/moderation.ts';
+import { createWriteLimiters } from './lib/writeLimits.ts';
 import { commentRoutes } from './routes/comments.ts';
 import type { RouteContext } from './routes/context.ts';
 import { emailConfirmationRoutes } from './routes/emailConfirmations.ts';
@@ -124,6 +125,7 @@ export function createApp({
     mailer,
     publicUrl,
     moderation: createModeration(adminEmails),
+    writeLimiters: createWriteLimiters(),
     pushNotification
   };
 

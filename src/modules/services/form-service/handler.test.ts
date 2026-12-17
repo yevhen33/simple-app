@@ -97,3 +97,15 @@ describe('a form sent before the email is confirmed', () => {
     expect(form.querySelector('.form-error')?.textContent).toBe(ERRORSFORM.emailNotConfirmed);
   });
 });
+
+describe('a form sent too often', () => {
+  it('says to try again later', async () => {
+    vi.spyOn(DataService, 'findUser').mockRejectedValue(new ApiError(429, 'Too many requests'));
+    const { form, fill, submit } = renderLogin();
+    fill('login', 'ann@example.com');
+    fill('password', 'secret123');
+    await submit();
+
+    expect(form.querySelector('.form-error')?.textContent).toBe(ERRORSFORM.tooOften);
+  });
+});

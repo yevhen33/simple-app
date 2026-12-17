@@ -64,6 +64,7 @@ export const ERRORSFORM = {
   wrongPassword: 'The current password is wrong.',
   resetLink: 'This link is invalid or has expired. Ask for a new one.',
   emailNotConfirmed: 'Confirm your email first: open the link we sent you.',
+  tooOften: "You're doing that too often. Please try again later.",
   something: 'Something went wrong. Check the data and try again!'
 } as const;
 

@@ -5,6 +5,7 @@ import type { IceConfig } from '../lib/iceServers.ts';
 import type { Mailer } from '../lib/mail.ts';
 import type { Moderation } from '../lib/moderation.ts';
 import type { PushNotification } from '../lib/notifications.ts';
+import type { WriteLimiters } from '../lib/writeLimits.ts';
 
 /** What the route modules share; built once in createApp. */
 export interface RouteContext {
@@ -18,6 +19,7 @@ export interface RouteContext {
   /** Base of links in emails, without a trailing slash. */
   publicUrl: string;
   moderation: Moderation;
+  writeLimiters: WriteLimiters;
   /** Sends a new notification to the recipient's open tabs. */
   pushNotification?: PushNotification;
   /** Deletes a post with its comments and image; also used by account deletion. */

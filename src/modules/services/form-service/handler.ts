@@ -57,6 +57,10 @@ export async function handleFormSubmit(e: SubmitEvent): Promise<void> {
       showFormError(form, ERRORSFORM.emailNotConfirmed);
       return;
     }
+    if (err instanceof ApiError && err.status === 429) {
+      showFormError(form, ERRORSFORM.tooOften);
+      return;
+    }
     console.error(`Form "${form.id}" failed`, err);
     showFormError(form, ERRORSFORM.something);
   } finally {
