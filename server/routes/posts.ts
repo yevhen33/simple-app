@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { logger } from '../lib/logger.ts';
 import { notify } from '../lib/notifications.ts';
+import { onlyForPut } from '../lib/writeLimits.ts';
 import { currentUserId, requireAuth } from '../lib/auth.ts';
 import { requireConfirmedEmail } from '../lib/emailConfirmation.ts';
 import { HttpError } from '../lib/httpError.ts';
@@ -35,7 +36,8 @@ export function postRoutes({
   upload,
   deletePostCascade,
   moderation,
-  pushNotification
+  pushNotification,
+  writeLimiters
 }: RouteContext): Router {
   const router = Router();
   router.use('/posts', requireAuth);
@@ -63,17 +65,23 @@ export function postRoutes({
     res.json(await Post.countDocuments(authorFilter(req.query)));
   });
 
-  router.post('/posts', requireConfirmedEmail, formFields(upload), async (req, res) => {
-    const body = fields(req);
-    const imageSrc = requireString(body, 'imageSrc');
-    await requireUsableUpload(uploadsDir, imageSrc, currentUserId(req), { allowEmpty: false });
-    const post = await Post.create({
-      ...pickStrings(body, EDITABLE_POST_FIELDS),
-      imageSrc,
-      user: currentUserId(req)
-    });
-    res.status(201).json(await post.populate(populateUser('user')));
-  });
+  router.post(
+    '/posts',
+    requireConfirmedEmail,
+    writeLimiters.posts,
+    formFields(upload),
+    async (req, res) => {
+      const body = fields(req);
+      const imageSrc = requireString(body, 'imageSrc');
+      await requireUsableUpload(uploadsDir, imageSrc, currentUserId(req), { allowEmpty: false });
+      const post = await Post.create({
+        ...pickStrings(body, EDITABLE_POST_FIELDS),
+        imageSrc,
+        user: currentUserId(req)
+      });
+      res.status(201).json(await post.populate(populateUser('user')));
+    }
+  );
 
   router.get('/posts/:id', async (req, res) => {
     const post = await Post.findById(idParam(req)).populate(populateUser('user'));
@@ -119,7 +127,8 @@ export function postRoutes({
 
   // PUT likes the post as the signed-in user, DELETE takes the like back; both repeatable
   for (const method of ['put', 'delete'] as const) {
-    router[method]('/posts/:id/likes', async (req, res) => {
+    const guards = onlyForPut(method, requireConfirmedEmail, writeLimiters.likes);
+    router[method]('/posts/:id/likes', ...guards, async (req, res) => {
       const user = currentUserId(req);
       const update = method === 'put' ? { $addToSet: { likes: user } } : { $pull: { likes: user } };
       const post = await Post.findByIdAndUpdate(idParam(req), update, { returnDocument: 'after' });

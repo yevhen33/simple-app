@@ -5,6 +5,7 @@ import { qs } from '../../helper/utils/dom.ts';
 import { elementCreate } from '../../helper/utils/elementCreate.ts';
 import { escapeHtml } from '../../helper/utils/escapeHtml.ts';
 import { profileLink } from '../../helper/utils/profileLink.ts';
+import { reportActionError } from '../../helper/utils/toast.ts';
 import { canRemove, reportButton } from '../../services/moderation/reportButton.ts';
 
 export async function feedPosts(
@@ -61,7 +62,7 @@ export async function feedPosts(
   const counter = qs(wrapper, '.likes-counter');
 
   like.addEventListener('click', () => {
-    Services.postLike(like, counter).catch((err: unknown) => console.error('Like failed', err));
+    Services.postLike(like, counter).catch((err: unknown) => reportActionError('Like', err));
   });
   counter.addEventListener('click', async () => {
     const postLikes = await Data.likesPostID(post._id);

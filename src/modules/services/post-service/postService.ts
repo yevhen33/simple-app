@@ -12,9 +12,15 @@ export const PostService = {
     if (!id) return;
     const wasLiked = element.classList.contains('like');
     element.classList.toggle('like', !wasLiked);
-    // The server knows who is liking; its answer also brings other people's likes up to date
-    const post = await DataService.updateLikes(id, !wasLiked);
-    counter.textContent = String(post.likes.length);
+    try {
+      // The server knows who is liking; its answer also brings other people's likes up to date
+      const post = await DataService.updateLikes(id, !wasLiked);
+      counter.textContent = String(post.likes.length);
+    } catch (err) {
+      // Refused (unconfirmed email, too many likes): show the like as it really is
+      element.classList.toggle('like', wasLiked);
+      throw err;
+    }
   },
 
   showLikes: (
