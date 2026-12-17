@@ -71,3 +71,32 @@
     margin: 16px 0 24px;
   }
 }
+
+.profile-page {
+  padding: 0 $gutter;
+  & .profile {
+    margin-bottom: 16px;
+  }
+  & .profile-name {
+    margin-top: 16px;
+  }
+  & .profile-posts {
+    margin: 24px 0;
+  }
+  // The feed lays its posts out next to a sidebar; here they stand alone
+  & .feed-content {
+    margin: 0 auto;
+  }
+  & .btn-more {
+    margin: 24px auto 0;
+  }
+}
+
+.user-link,
+.profile-link {
+  color: inherit;
+  &:hover,
+  &:focus-visible {
+    color: var(--color-primary);
+  }
+}

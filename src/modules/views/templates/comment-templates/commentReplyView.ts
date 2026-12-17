@@ -1,6 +1,7 @@
 import type { CommentWithAuthor } from '../../../../types.ts';
 import { elementCreate } from '../../../helper/utils/elementCreate.ts';
 import { escapeHtml } from '../../../helper/utils/escapeHtml.ts';
+import { profileLink } from '../../../helper/utils/profileLink.ts';
 import { NO_PHOTO } from '../../../helper/variables.ts';
 import { CommentService } from '../../../services/commentService.ts';
 import { commentReplyBottom } from './commentReplyBottom.ts';
@@ -41,7 +42,7 @@ export class CommentReplyView {
       class: 'comment-reply',
       content: `<div class="comment-reply_content"><div class="comment-reply_user">
           <div class="comment-reply_user_img"><img src="${escapeHtml(author.photo || NO_PHOTO)}" alt=""></div>
-          <div class="comment-reply_user_name">${escapeHtml(author.name)}</div>
+          <div class="comment-reply_user_name">${profileLink(author)}</div>
         </div>
         <div class="comment-reply_text"><span>@${escapeHtml(this.replyTo)}</span> ${escapeHtml(content)}</div></div>`
     });

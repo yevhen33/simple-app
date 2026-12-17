@@ -4,6 +4,7 @@ import type { PostService } from '../../services/post-service/postService.ts';
 import { qs } from '../../helper/utils/dom.ts';
 import { elementCreate } from '../../helper/utils/elementCreate.ts';
 import { escapeHtml } from '../../helper/utils/escapeHtml.ts';
+import { profileLink } from '../../helper/utils/profileLink.ts';
 
 export async function feedPosts(
   post: FeedPost,
@@ -36,7 +37,7 @@ export async function feedPosts(
         <img src="${escapeHtml(post.imageSrc)}" alt="post">
       </div>
       <div class="feed-post_info">
-        <h3 class="feed-post_name">${escapeHtml(post.user.name)}</h3>
+        <h3 class="feed-post_name">${profileLink(post.user)}</h3>
         <div class="feed-post_event">${ownerActions}</div>
       </div>
       <div class="feed-post_action">
