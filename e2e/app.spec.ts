@@ -1,0 +1,109 @@
+import path from 'node:path';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+
+const PHOTO = path.join(import.meta.dirname, 'photo.png');
+const PASSWORD = 'secret123';
+
+/** A login nobody else in this run uses, so tests don't depend on each other. */
+function uniqueLogin(name: string): string {
+  return `${name.toLowerCase()}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`;
+}
+
+async function signUp(page: Page, login: string, name: string): Promise<void> {
+  await page.goto('/#register');
+  const form = page.locator('form#user-register');
+  await form.locator('input[name=login]').fill(login);
+  await form.locator('input[name=name]').fill(name);
+  await form.locator('input[name=password]').fill(PASSWORD);
+  await form.locator('input[data-validate*=confirm]').fill(PASSWORD);
+  await form.locator('input[name=photo]').setInputFiles(PHOTO);
+  await form.locator('button.btn').click();
+  await expect(page).toHaveURL(/#login$/);
+}
+
+async function logIn(page: Page, login: string): Promise<void> {
+  await page.goto('/#login');
+  const form = page.locator('form#user-login');
+  await form.locator('input[name=login]').fill(login);
+  await form.locator('input[name=password]').fill(PASSWORD);
+  await form.locator('button.btn').click();
+  await expect(page).toHaveURL(/#\/$/);
+}
+
+/** A signed-in user in a browser context of their own (own cookies, own camera). */
+async function newUser(browser: Browser, name: string): Promise<Page> {
+  const page = await (await browser.newContext()).newPage();
+  const login = uniqueLogin(name);
+  await signUp(page, login, name);
+  await logIn(page, login);
+  return page;
+}
+
+test('sign up, log in, post, like and comment', async ({ browser }) => {
+  const page = await newUser(browser, 'Ann');
+
+  await page.goto('/#post');
+  const form = page.locator('form');
+  await form.locator('[name=title]').fill('My first post');
+  await form.locator('[name=description]').fill('Written by the e2e test');
+  await form.locator('input[name=photo]').setInputFiles(PHOTO);
+  await form.locator('button.btn').click();
+  await expect(page).toHaveURL(/#feed$/);
+
+  const post = page.locator('.feed-post', { hasText: 'My first post' });
+  await expect(post).toBeVisible();
+  await expect(post.locator('.feed-img img')).toHaveJSProperty('complete', true);
+
+  await post.locator('.feed-post_like').click();
+  await expect(post.locator('.likes-counter')).toHaveText('1');
+  await post.locator('.feed-post_like').click();
+  await expect(post.locator('.likes-counter')).toHaveText('0');
+
+  await post.locator('.feed-post_comment').click();
+  await expect(page).toHaveURL(/#comments:/);
+  await page.locator('form [name=content]').fill('Nice photo');
+  await page.locator('form button.btn').click();
+  await expect(page.locator('.comment-elem_text', { hasText: 'Nice photo' })).toBeVisible();
+
+  // Still there after a reload: it was saved, not only drawn
+  await page.reload();
+  await expect(page.locator('.comment-elem_text', { hasText: 'Nice photo' })).toBeVisible();
+});
+
+test('two users chat and see each other on video', async ({ browser }) => {
+  const ann = await newUser(browser, 'Ann');
+  const bob = await newUser(browser, 'Bob');
+
+  await ann.goto('/#chat');
+  await bob.goto('/#chat');
+
+  await ann.locator('form#chat input[name=message]').fill('Hi Bob');
+  await ann.locator('form#chat button.btn').click();
+  await expect(bob.locator('.chat-message_text', { hasText: 'Hi Bob' })).toBeVisible();
+
+  await bob.locator('form#chat input[name=message]').fill('Hi Ann');
+  await bob.locator('form#chat button.btn').click();
+  await expect(ann.locator('.chat-message_text', { hasText: 'Hi Ann' })).toBeVisible();
+
+  // Own camera plus the other person's stream
+  for (const page of [ann, bob]) {
+    await expect(page.locator('.video video')).toHaveCount(2, { timeout: 20_000 });
+  }
+});
+
+// Signed in: on signed-out pages the header is not clickable yet (#51)
+test('the theme toggle cycles and survives a reload', async ({ browser }) => {
+  const page = await newUser(browser, 'Cy');
+  const html = page.locator('html');
+  const button = page.locator('#theme-btn');
+  await expect(html).toHaveAttribute('data-theme', 'system');
+
+  await button.click();
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await button.click();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await expect(button).toHaveAttribute('aria-label', /Theme: Dark/);
+
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+});
