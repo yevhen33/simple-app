@@ -66,6 +66,7 @@ docker run -d --name simple-app -p 5000:5000 \
 - `GET /health` answers 200 while the process is up and MongoDB is connected, 503 otherwise; the image's `HEALTHCHECK` uses it.
 - On `SIGTERM` (e.g. `docker stop`) the server stops accepting connections, lets requests in flight finish (up to 10 s), closes the chat sockets and MongoDB, then exits.
 - Video calls use the app's own PeerJS signalling server at `/peerjs` (signed-in users only). For calls across networks, run a TURN server such as coturn and set `TURN_URLS` plus `TURN_SECRET` (coturn `use-auth-secret` / `static-auth-secret`), or fixed `TURN_USERNAME` / `TURN_CREDENTIAL`. Without TURN, calls behind symmetric NAT (many mobile and corporate networks) fail.
+- Email (password reset) goes through `SMTP_URL` (e.g. `smtps://user:pass@smtp.example.com:465`) from `MAIL_FROM`; links point to `PUBLIC_URL`, which is required in production once SMTP is set. Without `SMTP_URL` the email is written to the server log instead, which is enough to try the reset locally.
 - Logs are JSON lines on stdout (pino), one per request with its `X-Request-Id` (taken from the proxy when it sends one). `LOG_LEVEL` sets the level (`info` by default).
 
 ## Scripts
@@ -107,21 +108,22 @@ server/lib/           sessions and auth, password hashing, safe upload handling,
 JSON in and out (multipart for image uploads). Every route but sign-up, login and the
 sign-up photo upload needs a session. Lists take `?page=&limit=` (20 by default, at most 50).
 
-| Method and path                                                             | What it does                                                                     |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `POST /api/session` · `DELETE /api/session` · `GET /api/me`                 | log in (401 on a wrong password), log out, who am I                              |
-| `GET /api/ice-servers`                                                      | STUN/TURN servers for video calls                                                |
-| `POST /api/users` · `GET /api/users`                                        | sign up (409 when the login is taken) · everyone else, public profiles           |
-| `GET`, `PATCH`, `DELETE /api/users/:id`                                     | a profile (full only for yourself) · change or delete your own                   |
-| `POST /api/uploads`                                                         | store an image (field `image`), answers `{ "name": "…" }`                        |
-| `DELETE /api/uploads/:name`                                                 | delete your photo                                                                |
-| `POST`, `DELETE /api/uploads/:name/filters`                                 | apply a filter (`{ "filter": "invert" }`) · restore the original                 |
-| `GET /api/posts` · `GET /api/posts/count`                                   | the feed (`?order=newest\|oldest&author=<id>`) · how many                        |
-| `POST /api/posts` · `GET`, `PATCH`, `DELETE /api/posts/:id`                 | create · read, edit or delete your own                                           |
-| `GET`, `PUT`, `DELETE /api/posts/:id/likes`                                 | who liked it · like · take the like back                                         |
-| `GET`, `POST /api/posts/:id/comments` · `GET /api/posts/:id/comments/count` | a page of comments with their replies · comment or reply (`parentId`) · how many |
-| `GET`, `PATCH`, `DELETE /api/comments/:id`                                  | read, edit or delete your own comment                                            |
-| `GET`, `PUT`, `DELETE /api/comments/:id/likes`                              | who liked it · like · take the like back                                         |
+| Method and path                                                             | What it does                                                                                        |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `POST /api/session` · `DELETE /api/session` · `GET /api/me`                 | log in (401 on a wrong password), log out, who am I                                                 |
+| `GET /api/ice-servers`                                                      | STUN/TURN servers for video calls                                                                   |
+| `POST /api/password-resets` · `POST /api/password-resets/:token`            | email a one-hour, one-time reset link (always 202) · set the new password (signs out every session) |
+| `POST /api/users` · `GET /api/users`                                        | sign up (409 when the login is taken) · everyone else, public profiles                              |
+| `GET`, `PATCH`, `DELETE /api/users/:id`                                     | a profile (full only for yourself) · change or delete your own                                      |
+| `POST /api/uploads`                                                         | store an image (field `image`), answers `{ "name": "…" }`                                           |
+| `DELETE /api/uploads/:name`                                                 | delete your photo                                                                                   |
+| `POST`, `DELETE /api/uploads/:name/filters`                                 | apply a filter (`{ "filter": "invert" }`) · restore the original                                    |
+| `GET /api/posts` · `GET /api/posts/count`                                   | the feed (`?order=newest\|oldest&author=<id>`) · how many                                           |
+| `POST /api/posts` · `GET`, `PATCH`, `DELETE /api/posts/:id`                 | create · read, edit or delete your own                                                              |
+| `GET`, `PUT`, `DELETE /api/posts/:id/likes`                                 | who liked it · like · take the like back                                                            |
+| `GET`, `POST /api/posts/:id/comments` · `GET /api/posts/:id/comments/count` | a page of comments with their replies · comment or reply (`parentId`) · how many                    |
+| `GET`, `PATCH`, `DELETE /api/comments/:id`                                  | read, edit or delete your own comment                                                               |
+| `GET`, `PUT`, `DELETE /api/comments/:id/likes`                              | who liked it · like · take the like back                                                            |
 
 ## Security notes
 

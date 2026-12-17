@@ -19,6 +19,13 @@ export function formFile(form: HTMLFormElement, name: string): File | undefined 
 export function showFormError(form: HTMLFormElement, message: string): void {
   const error = form.querySelector('.form-error');
   if (!error) return;
+  error.classList.remove('notice');
   error.classList.add('show');
   error.textContent = message;
+}
+
+/** A message that is not an error, in the same place (e.g. "check your inbox"). */
+export function showFormNotice(form: HTMLFormElement, message: string): void {
+  showFormError(form, message);
+  form.querySelector('.form-error')?.classList.add('notice');
 }

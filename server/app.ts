@@ -13,6 +13,7 @@ import { pinoHttp } from 'pino-http';
 import type { RateLimitOptions, SessionEnded } from './lib/auth.ts';
 import { HttpError } from './lib/httpError.ts';
 import type { IceConfig } from './lib/iceServers.ts';
+import { createMailer, type Mailer } from './lib/mail.ts';
 import { logger } from './lib/logger.ts';
 import { mountPeerServer } from './lib/peerServer.ts';
 import { isDuplicateKeyError } from './lib/requests.ts';
@@ -22,6 +23,7 @@ import { Comment } from './models/Comment.ts';
 import { Post } from './models/Post.ts';
 import { commentRoutes } from './routes/comments.ts';
 import type { RouteContext } from './routes/context.ts';
+import { passwordResetRoutes } from './routes/passwordResets.ts';
 import { postRoutes } from './routes/posts.ts';
 import { sessionRoutes } from './routes/session.ts';
 import { uploadRoutes } from './routes/uploads.ts';
@@ -47,6 +49,10 @@ export interface AppOptions {
   hsts?: boolean;
   /** Per-user limit for uploads by signed-in users. */
   userUploadRateLimit?: RateLimitOptions;
+  /** Sends emails; by default they are written to the log. */
+  mailer?: Mailer;
+  /** Base of links in emails. */
+  publicUrl?: string;
   /** Called after a logout or account deletion, so open chat sockets can be closed too. */
   onSessionEnded?: (ended: SessionEnded) => void;
 }
@@ -64,7 +70,9 @@ export function createApp({
   hsts = false,
   httpServer,
   ice = { stunUrls: [], turnUrls: [] },
-  onSessionEnded
+  onSessionEnded,
+  mailer = createMailer({ from: 'Simple App <no-reply@localhost>' }),
+  publicUrl = 'http://localhost:5000'
 }: AppOptions): express.Express {
   const app = express();
   app.disable('x-powered-by');
@@ -108,7 +116,9 @@ export function createApp({
     authRateLimit,
     userUploadRateLimit,
     onSessionEnded,
-    deletePostCascade
+    deletePostCascade,
+    mailer,
+    publicUrl
   };
 
   const api = express.Router();
@@ -117,6 +127,7 @@ export function createApp({
   api.use(express.json({ limit: '100kb' }));
   api.use(
     sessionRoutes(context),
+    passwordResetRoutes(context),
     userRoutes(context),
     uploadRoutes(context),
     postRoutes(context),

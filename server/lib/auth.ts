@@ -5,6 +5,7 @@ import session from 'express-session';
 import mongoose from 'mongoose';
 import { User } from '../models/User.ts';
 import { HttpError } from './httpError.ts';
+import { logger } from './logger.ts';
 
 declare module 'express-session' {
   interface SessionData {
@@ -36,15 +37,21 @@ export interface RateLimitOptions {
 
 /** Sessions live in MongoDB, so logging out or deleting a user revokes them at once. */
 export function createSessionMiddleware({ secret, secureCookie }: SessionOptions): RequestHandler {
+  const store = MongoStore.create({
+    client: mongoose.connection.getClient(),
+    ttl: SESSION_TTL_SECONDS
+  });
+  // The store builds its TTL index in the background and nobody awaits it: an unhandled
+  // rejection there (database gone, no permission) would take the whole process down
+  store.collectionP.catch((err: unknown) => {
+    logger.error({ err }, 'Session store setup failed');
+  });
   return session({
     name: SESSION_COOKIE,
     secret,
     resave: false,
     saveUninitialized: false,
-    store: MongoStore.create({
-      client: mongoose.connection.getClient(),
-      ttl: SESSION_TTL_SECONDS
-    }),
+    store,
     cookie: {
       httpOnly: true,
       sameSite: 'lax',

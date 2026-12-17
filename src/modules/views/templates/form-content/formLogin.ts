@@ -10,4 +10,5 @@ export const loginContent = `
     <input type="password" name="password" id="password" placeholder="Password*" autocomplete="current-password" data-validate="required">
     <i class="eye" id="togglePassword"><img src="./img/eye.png" alt="Show password"/></i>
     <div class="input-error">Incorrect filing</div>
-  </div>`;
+  </div>
+  <a class="form-forgot" href="#forgot">Forgot password?</a>`;

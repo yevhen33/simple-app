@@ -50,8 +50,21 @@ function ice(): IceConfig {
   };
 }
 
+const port = Number(process.env.PORT ?? 5000);
+
+/** Where users open the app; links in emails point here. */
+function publicUrl(): string {
+  const url = process.env.PUBLIC_URL;
+  if (url) return url.replace(/\/+$/, '');
+  // Emails sent for real must not link to localhost
+  if (isProduction && process.env.SMTP_URL) {
+    throw new Error('PUBLIC_URL must be set when SMTP_URL is set in production');
+  }
+  return `http://localhost:${port}`;
+}
+
 export const config = {
-  port: Number(process.env.PORT ?? 5000),
+  port,
   mongoUri: process.env.MONGODB_URI ?? 'mongodb://localhost:27017/myapp',
   // Kept outside the image (a volume) in Docker; a temporary folder in the e2e tests
   uploadsDir: process.env.UPLOADS_DIR
@@ -62,5 +75,10 @@ export const config = {
   sessionSecret: sessionSecret(),
   secureCookie: secureCookie(),
   trustProxy: trustProxy(),
-  ice: ice()
+  ice: ice(),
+  publicUrl: publicUrl(),
+  mail: {
+    smtpUrl: process.env.SMTP_URL || undefined,
+    from: process.env.MAIL_FROM || 'Simple App <no-reply@localhost>'
+  }
 };
