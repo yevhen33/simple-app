@@ -1,5 +1,6 @@
 import type { CommentWithAuthor } from '../../../../types.ts';
-import { elementCreate } from '../../../helper/utils/elementCreate.ts';
+import { elementCreate, iconButton } from '../../../helper/utils/elementCreate.ts';
+import { reportActionError } from '../../../helper/utils/toast.ts';
 import { CommentService } from '../../../services/commentService.ts';
 import { canRemove } from '../../../services/moderation/reportButton.ts';
 
@@ -13,16 +14,8 @@ export function commentChangeView(
   const isAuthor = comment.author._id === userID;
   if (!canRemove(comment.author._id)) return wrapper;
 
-  const edit = elementCreate({
-    elem: 'div',
-    class: 'comment-change_event',
-    content: '<img src="./img/comment-edit.svg" alt="edit comment">'
-  });
-  const remove = elementCreate({
-    elem: 'div',
-    class: 'comment-change_event',
-    content: '<img src="./img/comment-delete.svg" alt="delete comment">'
-  });
+  const edit = iconButton('comment-change_event', 'Edit comment', './img/comment-edit.svg');
+  const remove = iconButton('comment-change_event', 'Delete comment', './img/comment-delete.svg');
 
   edit.addEventListener('click', () => {
     CommentService.editContentComment(
@@ -31,14 +24,14 @@ export function commentChangeView(
       parentSelector,
       formSelector,
       '.comment-elem_text'
-    ).catch((err: unknown) => console.error('Opening the editor failed', err));
+    ).catch((err: unknown) => reportActionError('Opening the editor', err));
   });
   remove.addEventListener('click', async () => {
     try {
       await CommentService.deleteComment(comment);
       remove.closest(parentSelector)?.remove();
     } catch (err) {
-      console.error('Deleting the comment failed', err);
+      reportActionError('Deleting the comment', err);
     }
   });
 

@@ -1,19 +1,24 @@
+import { reportActionError } from '../../helper/utils/toast.ts';
 import { PostService } from './postService.ts';
 
-/** Edit and delete buttons on the post cards inside `root` (rendered only for their owner). */
+/** Delete buttons on the post cards inside `root` (editing is a plain link). */
 export function bindPostEvents(root: HTMLElement): void {
   root.addEventListener('click', e => {
-    if (!(e.target instanceof HTMLElement)) return;
-    const { event, post } = e.target.dataset;
-    if (!post) return;
+    // The click lands on the icon inside the button
+    const button =
+      e.target instanceof Element
+        ? e.target.closest<HTMLButtonElement>('button[data-event="post-delete"]')
+        : null;
+    const post = button?.dataset.post;
+    if (!button || !post) return;
 
-    if (event === 'post-edit') {
-      window.location.hash = `#editpost:${post}`;
-    } else if (event === 'post-delete') {
-      const card = e.target.closest('.feed-post');
-      PostService.postDelete(post)
-        .then(() => card?.remove())
-        .catch((err: unknown) => console.error('Deleting the post failed', err));
-    }
+    const card = button.closest('.feed-post');
+    button.disabled = true;
+    PostService.postDelete(post)
+      .then(() => card?.remove())
+      .catch((err: unknown) => {
+        button.disabled = false;
+        reportActionError('Deleting the post', err);
+      });
   });
 }

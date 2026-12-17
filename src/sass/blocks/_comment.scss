@@ -135,6 +135,7 @@
         background: var(--color-surface-raised);
       }
       &_close {
+        @include button-reset;
         position: absolute;
         top: 8px;
         right: 40px;
@@ -195,6 +196,7 @@
     justify-content: flex-end;
     align-items: center;
     &_event {
+      @include button-reset;
       width: 20px;
       height: 20px;
       margin-left: 12px;
@@ -255,19 +257,21 @@
       justify-content: flex-start;
       align-items: center;
       &_img {
+        @include button-reset;
+        @include themed-icon('/img/not-like.svg');
         width: 12px;
         height: 12px;
-        background: url('/img/not-like.svg') no-repeat center/contain;
         margin: 0 8px 0 14px;
         &:hover {
           cursor: pointer;
           transform: scale(1.1);
         }
-        &.like {
-          background: url('/img/like.svg') no-repeat center/contain;
+        &.like::before {
+          background-image: url('/img/like.svg');
         }
       }
       &_counter {
+        @include button-reset;
         font-size: 12px;
         font-weight: 600;
         color: var(--color-text-muted);
@@ -275,6 +279,7 @@
       }
     }
     &_reply {
+      @include button-reset;
       font-size: 12px;
       font-weight: 600;
       color: var(--color-text-muted);
@@ -287,7 +292,8 @@
   }
   &-reply {
     position: relative;
-    &:hover .comment-reply_delete {
+    &:hover .comment-reply_delete,
+    &:focus-within .comment-reply_delete {
       opacity: 1;
     }
     &_content {
@@ -325,6 +331,7 @@
       }
     }
     &_delete {
+      @include button-reset;
       position: absolute;
       top: 12px;
       right: 0;

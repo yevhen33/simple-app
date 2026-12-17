@@ -19,15 +19,15 @@ export async function feedPosts(
   const liked = post.likes.includes(currentId);
 
   const editAction = isOwner
-    ? `<div class="feed-post_edit">
-         <img src="./img/edit.svg" alt="edit post" data-event="post-edit" data-post="${id}">
-       </div>`
+    ? `<a class="feed-post_edit" href="#editpost:${id}" aria-label="Edit post">
+         <img src="./img/edit.svg" alt="">
+       </a>`
     : '';
   // Moderators can remove anyone's post, but only the author edits it
   const deleteAction = canRemove(post.user._id)
-    ? `<div class="feed-post_delete">
-         <img src="./img/delete.svg" alt="delete post" data-event="post-delete" data-post="${id}">
-       </div>`
+    ? `<button type="button" class="feed-post_delete" data-event="post-delete" data-post="${id}" aria-label="Delete post">
+         <img src="./img/delete.svg" alt="">
+       </button>`
     : '';
   const ownerActions = editAction + deleteAction;
 
@@ -39,7 +39,7 @@ export async function feedPosts(
     class: 'feed-post',
     content: `
       <div class="feed-img ${isOwner ? 'filterImg' : ''}">
-        <div class="feed-img_filter">Add filter on photo</div>
+        ${isOwner ? `<a class="feed-img_filter" href="#photofilter:${id}">Add filter on photo</a>` : ''}
         <img src="${escapeHtml(post.imageSrc)}" alt="post">
       </div>
       <div class="feed-post_info">
@@ -47,10 +47,13 @@ export async function feedPosts(
         <div class="feed-post_event">${ownerActions}</div>
       </div>
       <div class="feed-post_action">
-        <div class="feed-post_like${liked ? ' like' : ''}" data-event="post-like" data-post="${id}"></div>
-        <div class="feed-post_comment" data-post="${id}"></div>
+        <button type="button" class="feed-post_like${liked ? ' like' : ''}" data-event="post-like" data-post="${id}" aria-label="Like" aria-pressed="${liked}"></button>
+        <a class="feed-post_comment" href="#comments:${id}" aria-label="Comments"></a>
       </div>
-      <div class="feed-post_counter">Like: <span class="likes-counter">${post.likes.length}</span><div>${commentCounter}</div></div>
+      <div class="feed-post_counter">
+        <button type="button" class="feed-post_likes" aria-haspopup="dialog"${post.likes.length ? '' : ' disabled'}>Like: <span class="likes-counter">${post.likes.length}</span></button>
+        <div>${commentCounter}</div>
+      </div>
       <h2 class="feed-post_title">${escapeHtml(post.title)}</h2>
       <p class="feed-post_descr">${escapeHtml(post.description)}</p>
       <div class="feed-post_date">${new Date(post.created).toUTCString()}</div>`
@@ -60,19 +63,22 @@ export async function feedPosts(
 
   const like = qs(wrapper, '.feed-post_like');
   const counter = qs(wrapper, '.likes-counter');
+  const showLikes = qs<HTMLButtonElement>(wrapper, '.feed-post_likes');
 
   like.addEventListener('click', () => {
-    Services.postLike(like, counter).catch((err: unknown) => reportActionError('Like', err));
+    Services.postLike(like, counter)
+      .catch((err: unknown) => reportActionError('Like', err))
+      // Nobody to list until someone likes the post
+      .finally(() => {
+        showLikes.disabled = counter.textContent === '0';
+      });
   });
-  counter.addEventListener('click', async () => {
-    const postLikes = await Data.likesPostID(post._id);
-    Services.showLikes(counter, '.feed-post', postLikes.likes, 'Users like post');
-  });
-  qs(wrapper, '.feed-post_comment').addEventListener('click', () => {
-    window.location.hash = `#comments:${post._id}`;
-  });
-  qs(wrapper, '.feed-img_filter').addEventListener('click', () => {
-    window.location.hash = `#photofilter:${post._id}`;
+  showLikes.addEventListener('click', () => {
+    Data.likesPostID(post._id)
+      .then(postLikes =>
+        Services.showLikes(showLikes, '.feed-post', postLikes.likes, 'Users like post')
+      )
+      .catch((err: unknown) => reportActionError('Loading likes', err));
   });
 
   return wrapper;

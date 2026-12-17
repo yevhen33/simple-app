@@ -1,7 +1,8 @@
 import type { CommentWithAuthor } from '../../../../types.ts';
-import { elementCreate } from '../../../helper/utils/elementCreate.ts';
+import { elementCreate, iconButton } from '../../../helper/utils/elementCreate.ts';
 import { escapeHtml } from '../../../helper/utils/escapeHtml.ts';
 import { profileLink } from '../../../helper/utils/profileLink.ts';
+import { reportActionError } from '../../../helper/utils/toast.ts';
 import { NO_PHOTO } from '../../../helper/variables.ts';
 import { CommentService } from '../../../services/commentService.ts';
 import { canRemove } from '../../../services/moderation/reportButton.ts';
@@ -20,17 +21,13 @@ export class CommentReplyView {
   }
 
   private deleteButton(parent: HTMLElement): HTMLElement {
-    const button = elementCreate({
-      elem: 'div',
-      class: 'comment-reply_delete',
-      content: '<img src="./img/comment-delete.svg" alt="delete comment">'
-    });
+    const button = iconButton('comment-reply_delete', 'Delete reply', './img/comment-delete.svg');
     button.addEventListener('click', async () => {
       try {
         await CommentService.deleteComment(this.comment);
         parent.remove();
       } catch (err) {
-        console.error('Deleting the reply failed', err);
+        reportActionError('Deleting the reply', err);
       }
     });
     return button;

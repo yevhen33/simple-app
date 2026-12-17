@@ -1,5 +1,5 @@
 import type { CommentWithAuthor } from '../../../../types.ts';
-import { elementCreate } from '../../../helper/utils/elementCreate.ts';
+import { elementCreate, iconButton } from '../../../helper/utils/elementCreate.ts';
 import { getTimeDiff } from '../../../helper/utils/getTimeDiff.ts';
 import { CommentService } from '../../../services/commentService.ts';
 import { reportButton } from '../../../services/moderation/reportButton.ts';
@@ -20,7 +20,8 @@ export function commentBottom(
     CommentService.addLikeBlock(comment, userID)
   );
 
-  const reply = elementCreate({ elem: 'div', class: 'comment-bottom_reply', text: 'Reply' });
+  const reply = elementCreate({ elem: 'button', class: 'comment-bottom_reply', text: 'Reply' });
+  reply.type = 'button';
   reply.addEventListener('click', () => {
     // Only one reply form is open at a time
     document.querySelector('#reply-block')?.remove();
@@ -31,16 +32,16 @@ export function commentBottom(
       class: 'comment-form_title',
       text: `You reply @${comment.author.name}`
     });
-    const close = elementCreate({
-      elem: 'div',
-      class: 'comment-form_close',
-      content: '<img src="./img/close.svg" alt="close">'
+    const close = iconButton('comment-form_close', 'Close reply', './img/close.svg');
+    close.addEventListener('click', () => {
+      replyForm.remove();
+      reply.focus();
     });
-    close.addEventListener('click', () => replyForm.remove());
     title.append(close);
     replyForm.append(title);
 
     reply.closest(parentSelector)?.append(replyForm);
+    replyForm.querySelector('textarea')?.focus();
   });
   wrapper.append(reply);
   if (comment.author._id !== userID) wrapper.append(reportButton('comment', comment._id));

@@ -2,6 +2,7 @@ import type { ImageFilterName } from '../../../helper/variables.ts';
 import { ApiError, type DataServiceType } from '../../../services/dataService.ts';
 import { elementCreate } from '../../../helper/utils/elementCreate.ts';
 import { escapeHtml } from '../../../helper/utils/escapeHtml.ts';
+import { reportActionError } from '../../../helper/utils/toast.ts';
 
 export class FilterView {
   private readonly Data: DataServiceType;
@@ -22,12 +23,19 @@ export class FilterView {
       content: `<img src="${escapeHtml(url)}" alt="Post photo">`
     });
     const actions = elementCreate({ elem: 'div', class: `filter-show, ${filterClass}` });
-    const save = elementCreate({ elem: 'div', class: 'btn, btn-img', text: 'save' });
-    const reset = elementCreate({ elem: 'div', class: 'btn, btn-img', text: 'reset' });
+    const save = elementCreate({ elem: 'button', class: 'btn, btn-img', text: 'save' });
+    const reset = elementCreate({ elem: 'button', class: 'btn, btn-img', text: 'reset' });
+    save.type = 'button';
+    reset.type = 'button';
 
     reset.addEventListener('click', () => {
       if (filter) photo.classList.remove(filter);
       actions.classList.add('hide');
+      // The hidden button can't keep focus; go back to the filter that was previewed
+      parent
+        .closest('.filter-content')
+        ?.querySelector<HTMLElement>(`.filter-choice_item[data-filter="${filter}"]`)
+        ?.focus();
     });
     save.addEventListener('click', async () => {
       if (!filter) return;
@@ -35,7 +43,7 @@ export class FilterView {
         await this.Data.addFiltersImg(url, filter);
         window.location.reload();
       } catch (err) {
-        console.error('Applying the filter failed', err);
+        reportActionError('Applying the filter', err);
       }
     });
 
@@ -79,10 +87,13 @@ export class FilterView {
       const element = elementCreate({ elem: 'div', class: 'filter-choice_wrapper' });
       const name = elementCreate({ elem: 'div', class: 'filter-choice_name', text: filter });
       const image = elementCreate({
-        elem: 'div',
+        elem: 'button',
         class: `filter-choice_item, ${filter}`,
-        content: `<img src="${escapeHtml(url)}" alt="${filter} preview">`
+        content: `<img src="${escapeHtml(url)}" alt="">`
       });
+      image.type = 'button';
+      image.dataset.filter = filter;
+      image.setAttribute('aria-label', `Preview ${filter} filter`);
       image.addEventListener('click', () => this.prevPhoto(parent, url, filter));
       element.append(name, image);
       wrapper.append(element);

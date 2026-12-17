@@ -95,7 +95,7 @@ describe('who can remove content', () => {
     signIn(true);
     const asModerator = await feedPosts(post('u2'), DataService, PostService);
     expect(asModerator.querySelector('[data-event=post-delete]')).not.toBeNull();
-    expect(asModerator.querySelector('[data-event=post-edit]')).toBeNull();
+    expect(asModerator.querySelector('.feed-post_edit')).toBeNull();
     expect(asModerator.querySelector('.report-btn')).not.toBeNull();
 
     signIn();
@@ -104,7 +104,7 @@ describe('who can remove content', () => {
     expect(asUser.querySelector('.report-btn')).not.toBeNull();
 
     const own = await feedPosts(post('u1'), DataService, PostService);
-    expect(own.querySelector('[data-event=post-edit]')).not.toBeNull();
+    expect(own.querySelector('.feed-post_edit')).not.toBeNull();
     expect(own.querySelector('.report-btn')).toBeNull();
   });
 });
