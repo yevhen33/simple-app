@@ -4,6 +4,7 @@ import { copyFile, rename, rm, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import multer from 'multer';
 import { HttpError } from './httpError.ts';
+import { withImageLock } from './imageLock.ts';
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
@@ -40,7 +41,10 @@ export async function keepOriginal(filePath: string): Promise<void> {
   const original = originalOf(filePath);
   if (existsSync(original)) return;
   mkdirSync(path.dirname(original), { recursive: true });
-  await copyFile(filePath, original);
+  // In two steps: a crash while copying must not leave half a file as "the original"
+  const partial = `${original}.partial`;
+  await copyFile(filePath, partial);
+  await rename(partial, original);
 }
 
 /** Puts the unfiltered image back; false when no filter was ever applied. */
@@ -55,10 +59,13 @@ export async function restoreOriginal(filePath: string): Promise<boolean> {
 export async function removeUpload(uploadsDir: string, name: unknown): Promise<boolean> {
   const filePath = resolveUpload(uploadsDir, name);
   if (!filePath) return false;
-  await rm(originalOf(filePath), { force: true });
-  if (!existsSync(filePath)) return false;
-  await unlink(filePath);
-  return true;
+  // Waits for a running filter, which would otherwise bring the file back
+  return withImageLock(filePath, async () => {
+    await rm(originalOf(filePath), { force: true });
+    if (!existsSync(filePath)) return false;
+    await unlink(filePath);
+    return true;
+  });
 }
 
 export function createUploader(uploadsDir: string): multer.Multer {

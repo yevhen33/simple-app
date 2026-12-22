@@ -39,10 +39,13 @@ export class FilterView {
     });
     save.addEventListener('click', async () => {
       if (!filter) return;
+      // Filters stack: a second click would apply it twice
+      save.disabled = true;
       try {
         await this.Data.addFiltersImg(url, filter);
         window.location.reload();
       } catch (err) {
+        save.disabled = false;
         reportActionError('Applying the filter', err);
       }
     });

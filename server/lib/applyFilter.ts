@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto';
+import { rename, rm } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
+import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { FilterJob } from '../imageFilterWorker.ts';
 
@@ -46,11 +49,27 @@ function runWorker(job: FilterJob): Promise<void> {
   });
 }
 
-/** Applies a filter to the file in place on a worker thread; rejects if the worker fails. */
-export async function applyFilterInWorker(job: FilterJob): Promise<void> {
+/**
+ * Applies a filter to the file on a worker thread; rejects if the worker fails.
+ * The result replaces the file in one step, so nobody is served a half-written image
+ * and a crash leaves the old one intact.
+ */
+export async function applyFilterInWorker({
+  filePath,
+  filter
+}: Omit<FilterJob, 'outputPath'>): Promise<void> {
+  // Next to the file, as rename() works only within one file system; dot files are not served
+  const outputPath = path.join(
+    path.dirname(filePath),
+    `.filter-${randomUUID()}${path.extname(filePath)}`
+  );
   await acquireSlot();
   try {
-    await runWorker(job);
+    await runWorker({ filePath, outputPath, filter });
+    await rename(outputPath, filePath);
+  } catch (error) {
+    await rm(outputPath, { force: true });
+    throw error;
   } finally {
     releaseSlot();
   }
