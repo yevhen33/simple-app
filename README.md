@@ -9,7 +9,9 @@ Users can:
 - edit their profile;
 - comment on posts, reply to comments, and like both;
 - upload photos and apply filters to them (blur, grayscale, sepia, …);
-- chat live and make video calls. The chat is not saved and its history is gone when you leave.
+- chat live, with 30 days of history, and make video calls;
+- get live notifications about likes, comments and replies;
+- report posts and comments, which moderators review.
 
 ## Stack
 
@@ -62,7 +64,15 @@ docker run -d --name simple-app -p 5000:5000 \
 ```
 
 - Put it behind a reverse proxy that terminates HTTPS (the session cookie is `Secure`) and set `TRUST_PROXY` to the number of proxies. HSTS is sent in that setup.
-- `uploads/` holds user images: keep it on a volume.
+- **Run exactly one instance.** Part of the state lives in the process or on its disk, so a second instance behind a load balancer would break things quietly:
+  - rate limits (sign-in, sign-up, uploads, posts, comments, likes, filters, password guesses) and the chat limit are counted in memory. Each instance would count on its own, and a restart resets them;
+  - the online list, chat messages, notifications, video-call rooms and closing sockets on sign-out reach only clients of the same instance: socket.io has no shared adapter, and neither has the PeerJS server;
+  - filters on one photo take turns through a lock in memory.
+
+  Deploy by replacing the instance, not by running the old and the new one side by side. To scale out, you would need a shared rate-limit store, a socket.io adapter, a shared signalling server and object storage for uploads.
+
+- `uploads/` (or `UPLOADS_DIR`) holds user images: it must be a persistent volume. Without one, every new container starts with broken images. Back it up together with MongoDB.
+- `ADMIN_EMAILS` lists the moderators' logins, separated by commas. The rights apply once that account has confirmed its email.
 - `GET /health` answers 200 while the process is up and MongoDB is connected, 503 otherwise; the image's `HEALTHCHECK` uses it.
 - On `SIGTERM` (e.g. `docker stop`) the server stops accepting connections, lets requests in flight finish (up to 10 s), closes the chat sockets and MongoDB, then exits.
 - Video calls use the app's own PeerJS signalling server at `/peerjs` (signed-in users only). For calls across networks, run a TURN server such as coturn and set `TURN_URLS` plus `TURN_SECRET` (coturn `use-auth-secret` / `static-auth-secret`), or fixed `TURN_USERNAME` / `TURN_CREDENTIAL`. Without TURN, calls behind symmetric NAT (many mobile and corporate networks) fail.

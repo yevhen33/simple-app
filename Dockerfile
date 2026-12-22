@@ -18,7 +18,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY server ./server
 COPY --from=build /app/dist ./dist
-# Uploads are written at runtime; mount a volume here to keep them across containers
+# Uploads are written at runtime; mount a volume here to keep them across containers.
+# Run a single container: some state is kept in memory (see Deploy in README.md)
 RUN mkdir -p uploads && chown node:node uploads
 USER node
 EXPOSE 5000
