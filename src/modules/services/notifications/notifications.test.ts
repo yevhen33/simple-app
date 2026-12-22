@@ -6,13 +6,19 @@ import { DataService } from '../dataService.ts';
 type Handler = (data: unknown) => void;
 const fakeSocket = vi.hoisted(() => ({
   handlers: new Map<string, (data: unknown) => void>(),
-  disconnect: () => undefined
+  opened: 0,
+  connect: vi.fn(),
+  disconnect: vi.fn()
 }));
 vi.mock('socket.io-client', () => ({
-  io: () => ({
-    on: (event: string, handler: Handler) => fakeSocket.handlers.set(event, handler),
-    disconnect: fakeSocket.disconnect
-  })
+  io: () => {
+    fakeSocket.opened += 1;
+    return {
+      on: (event: string, handler: Handler) => fakeSocket.handlers.set(event, handler),
+      connect: fakeSocket.connect,
+      disconnect: fakeSocket.disconnect
+    };
+  }
 }));
 
 const { setUnread, startNotifications, stopNotifications } =
@@ -40,7 +46,10 @@ beforeEach(() => {
 afterEach(() => {
   stopNotifications();
   fakeSocket.handlers.clear();
+  fakeSocket.opened = 0;
   vi.restoreAllMocks();
+  fakeSocket.connect.mockClear();
+  fakeSocket.disconnect.mockClear();
 });
 
 describe('the bell', () => {
@@ -54,6 +63,45 @@ describe('the bell', () => {
 
     fakeSocket.handlers.get('notification')?.(item());
     expect(badge()?.textContent).toBe('3');
+  });
+
+  it('keeps one connection per user and opens a new one for another user', async () => {
+    let answerAnn: (count: number) => void = () => undefined;
+    vi.spyOn(DataService, 'countUnreadNotifications')
+      .mockReturnValueOnce(new Promise(resolve => (answerAnn = resolve)))
+      .mockResolvedValueOnce(1);
+    startNotifications();
+    startNotifications();
+    expect(fakeSocket.opened).toBe(1);
+
+    DataService.installCurrentUser({ _id: 'u2', login: 'b@b.c', name: 'Bob', photo: '' });
+    startNotifications();
+    expect(fakeSocket.disconnect).toHaveBeenCalledOnce();
+    expect(fakeSocket.opened).toBe(2);
+    await vi.waitFor(() => expect(badge()?.textContent).toBe('1'));
+
+    // Ann's late answer must not show up for Bob
+    answerAnn(7);
+    await Promise.resolve();
+    expect(badge()?.textContent).toBe('1');
+  });
+
+  it('reconnects when the server closes the connection, and catches up on the count', async () => {
+    const count = vi
+      .spyOn(DataService, 'countUnreadNotifications')
+      .mockResolvedValueOnce(0)
+      .mockResolvedValueOnce(4);
+    startNotifications();
+    fakeSocket.handlers.get('connect')?.(undefined);
+    expect(count).toHaveBeenCalledOnce();
+
+    fakeSocket.handlers.get('disconnect')?.('transport close');
+    expect(fakeSocket.connect).not.toHaveBeenCalled();
+    fakeSocket.handlers.get('disconnect')?.('io server disconnect');
+    expect(fakeSocket.connect).toHaveBeenCalledOnce();
+
+    fakeSocket.handlers.get('connect')?.(undefined);
+    await vi.waitFor(() => expect(badge()?.textContent).toBe('4'));
   });
 
   it('hides the badge at zero, caps it at 99+, and hides the bell on sign-out', () => {

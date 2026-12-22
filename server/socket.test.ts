@@ -193,6 +193,22 @@ describe('sessions ending over HTTP', () => {
     expect(otherDevice.connected).toBe(true);
   });
 
+  it('signing in as someone else closes the sockets of the replaced session', async () => {
+    const { cookie } = await signIn('ann@example.com', 'Ann');
+    await registerUser(request, { login: 'bob@example.com', name: 'Bob' });
+    const socket = client(cookie);
+    await connected(socket);
+    const closed = disconnected(socket);
+
+    const res = await request
+      .post('/api/session')
+      .set('Cookie', cookie)
+      .send({ login: 'bob@example.com', password: 'secret123' });
+
+    expect(res.status).toBe(200);
+    expect(await closed).toBe('io server disconnect');
+  });
+
   it('deleting the account closes every socket of that user', async () => {
     const ann = await signIn('ann@example.com', 'Ann');
     const sockets = [client(ann.cookie), client(ann.cookie)];
