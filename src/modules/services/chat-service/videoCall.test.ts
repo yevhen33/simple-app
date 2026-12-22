@@ -19,8 +19,8 @@ function emitter() {
   };
 }
 
-function fakeCall() {
-  return Object.assign(emitter(), { answer: vi.fn(), close: vi.fn() });
+function fakeCall(from = 'their-peer') {
+  return Object.assign(emitter(), { peer: from, answer: vi.fn(), close: vi.fn() });
 }
 
 function setup() {
@@ -107,5 +107,44 @@ describe('startVideoCall', () => {
 
     expect(call?.close).toHaveBeenCalled();
     expect(peers.has('their-peer')).toBe(false);
+  });
+
+  it('hangs up an answered call too, when the caller leaves', async () => {
+    const { peer, socket, resolveStream, peers } = setup();
+    const call = fakeCall();
+    peer.fire('call', call);
+    resolveStream(stream);
+    await settle();
+    expect(call.answer).toHaveBeenCalled();
+
+    socket.fire('user-disconnected', 'their-peer');
+
+    expect(call.close).toHaveBeenCalledOnce();
+    expect(peers.size).toBe(0);
+  });
+
+  it('does not answer a caller who left while the camera prompt was open', async () => {
+    const { peer, socket, resolveStream } = setup();
+    const call = fakeCall();
+    peer.fire('call', call);
+    socket.fire('user-disconnected', 'their-peer');
+
+    resolveStream(stream);
+    await settle();
+
+    expect(call.answer).not.toHaveBeenCalled();
+  });
+
+  it('a closing old call does not forget a newer one from the same person', async () => {
+    const { peer, peers } = setup();
+    const old = fakeCall();
+    const current = fakeCall();
+    peer.fire('call', old);
+    peer.fire('call', current);
+
+    old.fire('close');
+    expect(peers.get('their-peer')).toBe(current);
+    current.fire('close');
+    expect(peers.size).toBe(0);
   });
 });
