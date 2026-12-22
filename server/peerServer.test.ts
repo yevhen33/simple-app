@@ -1,5 +1,5 @@
 import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { connect as connectTcp, type AddressInfo } from 'node:net';
 import { io as connect } from 'socket.io-client';
 import supertest from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -76,6 +76,16 @@ describe('video signalling server', () => {
   it('refuses the websocket without a session and accepts it with one', async () => {
     expect(await openPeerSocket()).toBe(401);
     expect(await openPeerSocket('sid=s%3Aforged.signature')).toBe(401);
+    expect(await openPeerSocket(await sessionCookie())).toBe('open');
+  });
+
+  it('survives an upgrade request whose URL does not parse', async () => {
+    const { port } = httpServer.address() as AddressInfo;
+    const socket = connectTcp(port, 'localhost');
+    socket.write('GET // HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+    socket.resume();
+    // The server hangs up; an exception in the listener would fail the whole test run
+    await new Promise(resolve => socket.once('close', resolve));
     expect(await openPeerSocket(await sessionCookie())).toBe('open');
   });
 

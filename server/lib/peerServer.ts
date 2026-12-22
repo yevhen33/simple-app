@@ -54,7 +54,9 @@ export function mountPeerServer(
     createWebSocketServer: ({ path }) => {
       const wss = new WebSocketServer({ noServer: true });
       httpServer.on('upgrade', (req: SessionRequest, socket: Duplex, head: Buffer) => {
-        if (new URL(req.url ?? '', 'http://localhost').pathname !== path) return;
+        // URL.parse, not new URL: anyone can send a URL that doesn't parse, and an exception
+        // in this listener would end the process. Upgrades nobody takes are closed by socket.io
+        if (URL.parse(req.url ?? '', 'http://localhost')?.pathname !== path) return;
         isSignedIn(sessionMiddleware, req)
           .then(signedIn => {
             if (!signedIn) {
