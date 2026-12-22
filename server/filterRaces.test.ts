@@ -58,7 +58,7 @@ describe('filters on the same image at the same time', () => {
     const broken = Buffer.concat([original.subarray(0, 60), Buffer.alloc(200, 1)]);
     await writeFile(file(), broken);
 
-    expect((await invert(agent)).status).toBe(500);
+    expect((await invert(agent)).status).toBe(400);
 
     expect((await readFile(file())).equals(broken)).toBe(true);
     expect((await readdir(app.uploadsDir)).filter(entry => entry.startsWith('.filter-'))).toEqual(
