@@ -33,8 +33,12 @@ export function notificationItem(notification: AppNotification): HTMLElement {
 /** "#notifications": newest first; opening the page marks them all as read. */
 class NotificationsView implements View {
   private unsubscribe: (() => void) | null = null;
+  /** Changes whenever the page is opened or left. */
+  private visit = 0;
 
   async render(): Promise<HTMLElement> {
+    this.destroy();
+    const visit = this.visit;
     setPageLayout({ main: true });
     DataService.requireCurrent();
 
@@ -50,13 +54,16 @@ class NotificationsView implements View {
     if (list.childElementCount === 0) {
       list.append(elementCreate({ elem: 'p', class: 'notifications-empty', text: 'Nothing yet.' }));
     }
+    wrapper.append(elementCreate({ elem: 'h1', text: 'Notifications' }), list, more);
+    // Left while loading: nobody has seen these, so they stay unread
+    if (visit !== this.visit) return wrapper;
+
     // Shown as unread this time, read from now on
     DataService.markNotificationsRead()
       .then(() => setUnread(0))
       .catch((err: unknown) => console.error('Marking notifications as read failed', err));
 
     // New ones show up at the top while the page is open, and count as seen
-    this.destroy();
     this.unsubscribe = onNotification(notification => {
       list.querySelector('.notifications-empty')?.remove();
       list.prepend(notificationItem(notification));
@@ -64,12 +71,11 @@ class NotificationsView implements View {
         .then(() => setUnread(0))
         .catch((err: unknown) => console.error('Marking a notification as read failed', err));
     });
-
-    wrapper.append(elementCreate({ elem: 'h1', text: 'Notifications' }), list, more);
     return wrapper;
   }
 
   destroy(): void {
+    this.visit += 1;
     this.unsubscribe?.();
     this.unsubscribe = null;
   }
