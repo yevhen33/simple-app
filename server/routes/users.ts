@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   createRateLimiter,
+  createUserRateLimiter,
   currentUserId,
   requireAuth,
   saveSession,
@@ -28,6 +29,9 @@ import { formFields, type RouteContext } from './context.ts';
 
 const EDITABLE_USER_FIELDS = ['name', 'photo', 'gender', 'date'] as const;
 
+/** Wrong current passwords per user: a stolen session must not be able to guess the password. */
+export const PASSWORD_GUESS_LIMIT = { limit: 10, windowMs: 15 * 60 * 1000 };
+
 async function requireCurrentPassword(userId: string, currentPassword: string | undefined) {
   if (!currentPassword) throw new HttpError(403, 'Current password is required');
   const user = await User.findById(userId).select('+password');
@@ -41,6 +45,10 @@ export function userRoutes(context: RouteContext): Router {
   const { uploadsDir, upload, authRateLimit, onSessionEnded } = context;
   const router = Router();
   const signUpLimiter = createRateLimiter(authRateLimit);
+  const passwordGuessLimiter = createUserRateLimiter(PASSWORD_GUESS_LIMIT, {
+    appliesTo: req => Boolean(optionalString(fields(req), 'password')),
+    countStatus: 403
+  });
 
   router.post('/users', signUpLimiter, formFields(upload), async (req, res) => {
     const body = fields(req);
@@ -85,7 +93,7 @@ export function userRoutes(context: RouteContext): Router {
     res.json(user);
   });
 
-  router.patch('/users/:id', formFields(upload), async (req, res) => {
+  router.patch('/users/:id', formFields(upload), passwordGuessLimiter, async (req, res) => {
     const id = idParam(req);
     requireSelf(req, id);
     const body = fields(req);
@@ -101,7 +109,14 @@ export function userRoutes(context: RouteContext): Router {
 
     const previous = await User.findByIdAndUpdate(
       id,
-      password ? { ...update, $inc: { sessionVersion: 1 } } : update,
+      password
+        ? {
+            ...update,
+            $inc: { sessionVersion: 1 },
+            // A reset link emailed earlier must not undo this change
+            $unset: { resetTokenHash: 1, resetTokenExpires: 1 }
+          }
+        : update,
       { runValidators: true, projection: { photo: 1, sessionVersion: 1 } }
     );
     if (!previous) throw new HttpError(404, 'User not found');

@@ -88,6 +88,20 @@ describe('password reset', () => {
     expect((await reset(await emailedToken(), 'short')).status).toBe(400);
   });
 
+  it('a password change on the profile page cancels a link emailed earlier', async () => {
+    const { user, agent } = await signUp(app);
+    await requestReset();
+    const token = await emailedToken();
+
+    const changed = await agent
+      .patch(`/api/users/${user._id}`)
+      .send({ password: 'changed-by-me', currentPassword: 'secret123' });
+    expect(changed.status).toBe(200);
+
+    expect((await reset(token)).status).toBe(400);
+    expect((await login('changed-by-me')).status).toBe(200);
+  });
+
   it('signs out every session of the account', async () => {
     const { agent } = await signUp(app);
     await requestReset();

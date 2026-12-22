@@ -1,6 +1,7 @@
 import supertest from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { User } from './models/User.ts';
+import { PASSWORD_GUESS_LIMIT } from './routes/users.ts';
 import { placeUpload, registerUser, setupTestApp, signUp } from './test/setup.ts';
 
 const app = setupTestApp();
@@ -115,6 +116,37 @@ describe('users API', () => {
       .field('login', 'ann@example.com')
       .field('password', 'secret123');
     expect(login.body).toMatchObject({ name: 'Ann' });
+  });
+
+  it('stops guessing the current password, without blocking other profile edits', async () => {
+    const { user, agent } = await signUp(app);
+    const patch = (body: object) => agent.patch(`/api/users/${user._id}`).send(body);
+    const guess = (currentPassword: string) =>
+      patch({ password: 'brand-new-pass', currentPassword });
+
+    // All at once: parallel guesses must not slip through either
+    const { limit } = PASSWORD_GUESS_LIMIT;
+    const answers = await Promise.all(
+      Array.from({ length: limit + 5 }, (_, i) => guess(`wrong-guess-${i}`))
+    );
+    expect(answers.filter(res => res.status === 403)).toHaveLength(limit);
+    expect(answers.filter(res => res.status === 429)).toHaveLength(5);
+
+    expect((await guess('secret123')).status).toBe(429);
+    expect((await patch({ name: 'Annie' })).status).toBe(200);
+  });
+
+  it('does not count successful password changes as guesses', async () => {
+    const { user, agent } = await signUp(app);
+    let current = 'secret123';
+    for (let i = 0; i <= PASSWORD_GUESS_LIMIT.limit; i++) {
+      const password = `brand-new-pass-${i}`;
+      const res = await agent
+        .patch(`/api/users/${user._id}`)
+        .send({ password, currentPassword: current });
+      expect(res.status).toBe(200);
+      current = password;
+    }
   });
 
   it('signs out the other sessions after a password change and keeps this one', async () => {

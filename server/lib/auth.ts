@@ -75,16 +75,29 @@ export function createRateLimiter(
   });
 }
 
+interface UserRateLimiterOptions {
+  /** Requests this returns false for are not limited. */
+  appliesTo?: (req: Request) => boolean;
+  /** Count only answers with this status, e.g. failed attempts. */
+  countStatus?: number;
+}
+
 /** Per signed-in user (not per IP); anonymous requests pass through untouched. */
-export function createUserRateLimiter({ limit, windowMs }: RateLimitOptions): RequestHandler {
+export function createUserRateLimiter(
+  { limit, windowMs }: RateLimitOptions,
+  { appliesTo = () => true, countStatus }: UserRateLimiterOptions = {}
+): RequestHandler {
   return rateLimit({
     limit,
     windowMs,
-    skip: req => !req.session.userId,
+    skip: req => !req.session.userId || !appliesTo(req),
+    // Counted up front and given back afterwards, so parallel attempts can't slip through
+    skipSuccessfulRequests: countStatus !== undefined,
+    requestWasSuccessful: (_req, res) => res.statusCode !== countStatus,
     keyGenerator: req => `user:${req.session.userId}`,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
-    handler: (_req, _res, next) => next(new HttpError(429, 'Too many uploads, try again later'))
+    handler: (_req, _res, next) => next(new HttpError(429, 'Too many requests, try again later'))
   });
 }
 

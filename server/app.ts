@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 import type { Server as HttpServer } from 'node:http';
 import express, {
   type NextFunction,
@@ -9,13 +8,13 @@ import express, {
 } from 'express';
 import mongoose from 'mongoose';
 import multer from 'multer';
-import { pinoHttp } from 'pino-http';
 import type { RateLimitOptions, SessionEnded } from './lib/auth.ts';
 import { HttpError } from './lib/httpError.ts';
 import type { IceConfig } from './lib/iceServers.ts';
 import { createMailer, type Mailer } from './lib/mail.ts';
 import { logger } from './lib/logger.ts';
 import { mountPeerServer } from './lib/peerServer.ts';
+import { requestLog } from './lib/requestLog.ts';
 import { isDuplicateKeyError } from './lib/requests.ts';
 import { securityHeaders } from './lib/securityHeaders.ts';
 import { createUploader } from './lib/uploads.ts';
@@ -88,21 +87,7 @@ export function createApp({
 }: AppOptions): express.Express {
   const app = express();
   app.disable('x-powered-by');
-  app.use(
-    pinoHttp({
-      logger,
-      // Reuse a proxy's id so one request can be followed across services
-      genReqId: (req, res) => {
-        const incoming = req.headers['x-request-id'];
-        const id =
-          typeof incoming === 'string' && /^[\w-]{1,64}$/.test(incoming) ? incoming : randomUUID();
-        res.setHeader('X-Request-Id', id);
-        return id;
-      },
-      // Health probes every few seconds would drown everything else
-      autoLogging: { ignore: req => req.url === '/health' }
-    })
-  );
+  app.use(requestLog(logger));
   app.use(securityHeaders({ hsts }));
 
   // For a load balancer or orchestrator: the process is up and MongoDB is connected
