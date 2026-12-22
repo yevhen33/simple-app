@@ -89,7 +89,8 @@ describe('feed contents', () => {
     imageSrc: 'x.png',
     created: '2026-01-01T00:00:00Z',
     user: { _id: 'u1', name: 'Ann' },
-    likes: []
+    likes: [],
+    commentCount: 0
   });
 
   /** One post per page, served from `posts`, which a delete shrinks. */
@@ -100,7 +101,6 @@ describe('feed contents', () => {
     const { DataService } = await import('../../../services/dataService.ts');
     const { FiltersPost } = await import('../../../services/post-service/filterPosts.ts');
     DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', photo: '' });
-    vi.spyOn(DataService, 'countCommentsPost').mockResolvedValue(0);
     vi.spyOn(DataService, 'deletePost').mockImplementation(async id => {
       posts.splice(posts.indexOf(id), 1);
       return null;

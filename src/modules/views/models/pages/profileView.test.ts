@@ -10,13 +10,13 @@ const post = (id: string): FeedPost => ({
   imageSrc: 'p.png',
   created: '2026-01-01T00:00:00.000Z',
   user: { _id: 'u2', name: 'Bob' },
-  likes: []
+  likes: [],
+  commentCount: 0
 });
 
 beforeEach(() => {
   document.body.innerHTML = '<header></header><main id="root"></main>';
   DataService.installCurrentUser({ _id: 'u1', login: 'ann@example.com', name: 'Ann', photo: '' });
-  vi.spyOn(DataService, 'countCommentsPost').mockResolvedValue(0);
 });
 afterEach(() => vi.restoreAllMocks());
 

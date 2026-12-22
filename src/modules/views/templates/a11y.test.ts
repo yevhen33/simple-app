@@ -20,7 +20,8 @@ const post: FeedPost = {
   imageSrc: 'p.png',
   created: '2026-01-01T00:00:00Z',
   user: { _id: 'u1', name: 'Ann' },
-  likes: []
+  likes: [],
+  commentCount: 0
 };
 
 const comment: CommentWithAuthor = {
@@ -46,7 +47,6 @@ beforeEach(() => {
   DataService.clearSession();
   localStorage.clear();
   DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', photo: '' });
-  vi.spyOn(DataService, 'countCommentsPost').mockResolvedValue(0);
 });
 
 afterEach(() => {
