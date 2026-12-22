@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { Server as HttpServer } from 'node:http';
+import { STATUS_CODES, type Server as HttpServer } from 'node:http';
 import express, {
   type NextFunction,
   type Request,
@@ -15,7 +15,7 @@ import { createMailer, type Mailer } from './lib/mail.ts';
 import { logger } from './lib/logger.ts';
 import { mountPeerServer } from './lib/peerServer.ts';
 import { requestLog } from './lib/requestLog.ts';
-import { isDuplicateKeyError } from './lib/requests.ts';
+import { clientErrorStatus, isDuplicateKeyError } from './lib/requests.ts';
 import { securityHeaders } from './lib/securityHeaders.ts';
 import { createUploader } from './lib/uploads.ts';
 import { chatRoutes } from './routes/chat.ts';
@@ -153,6 +153,12 @@ export function createApp({
     } else if (err instanceof mongoose.Error.ValidationError) {
       res.status(400).json({ error: err.message });
     } else {
+      const status = clientErrorStatus(err);
+      if (status !== undefined) {
+        // The framework's own message may quote the request; the status text says enough
+        res.status(status).json({ error: STATUS_CODES[status] ?? 'Bad Request' });
+        return;
+      }
       logger.error({ err, reqId: req.id }, 'Unhandled error');
       res.status(500).json({ error: 'Internal server error' });
     }
