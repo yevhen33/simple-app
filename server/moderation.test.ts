@@ -1,6 +1,8 @@
+import supertest from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { parseAdminEmails } from './lib/moderation.ts';
 import { Report } from './models/Report.ts';
+import { User } from './models/User.ts';
 import { placeUpload, setupTestApp, signUp, type Agent } from './test/setup.ts';
 
 const app = setupTestApp({ adminEmails: ['mod@example.com'] });
@@ -38,6 +40,22 @@ describe('moderators', () => {
     const { ann, mod } = await users();
     expect((await ann.agent.get('/api/me')).body.isModerator).toBe(false);
     expect((await mod.agent.get('/api/me')).body.isModerator).toBe(true);
+  });
+
+  it("a moderator's address gives no rights until it is confirmed", async () => {
+    const { ann } = await users();
+    const post = await createPost(ann.agent);
+    await User.updateOne({ login: 'mod@example.com' }, { emailVerified: false });
+    const login = { login: 'mod@example.com', password: 'secret123' };
+    const agent = supertest.agent(app.app);
+
+    expect((await agent.post('/api/session').send(login)).body.isModerator).toBe(false);
+    expect((await agent.get('/api/me')).body.isModerator).toBe(false);
+    expect((await agent.get('/api/reports')).status).toBe(403);
+    expect((await agent.delete(`/api/posts/${post}`)).status).toBe(403);
+
+    await User.updateOne({ login: 'mod@example.com' }, { emailVerified: true });
+    expect((await agent.get('/api/me')).body.isModerator).toBe(true);
   });
 
   it('the login answer says it too, so the client knows without asking /api/me', async () => {

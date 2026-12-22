@@ -3,7 +3,7 @@ import { User } from '../models/User.ts';
 import { currentUserId } from './auth.ts';
 import { HttpError } from './httpError.ts';
 
-/** Moderators are listed by login in ADMIN_EMAILS; the list lives in config, not in the database. */
+/** Moderators are accounts with a confirmed address listed in ADMIN_EMAILS (config, not the database). */
 export interface Moderation {
   isModerator: (userId: string) => Promise<boolean>;
   /** Throws 403 unless the signed-in user is a moderator. */
@@ -22,8 +22,9 @@ export function createModeration(adminEmails: readonly string[]): Moderation {
 
   async function isModerator(userId: string): Promise<boolean> {
     if (admins.size === 0) return false;
-    const user = await User.findById(userId, { login: 1 });
-    return Boolean(user && admins.has(user.login.toLowerCase()));
+    const user = await User.findById(userId, { login: 1, emailVerified: 1 });
+    // Anyone can sign up with a moderator's address; only the emailed link proves it is theirs
+    return Boolean(user?.emailVerified && admins.has(user.login.toLowerCase()));
   }
 
   return {
