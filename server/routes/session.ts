@@ -38,7 +38,11 @@ export function sessionRoutes({
         'Secure session cookie on a non-HTTPS request: set TRUST_PROXY or SECURE_COOKIE'
       );
     }
+    // Signing in over an existing session replaces it: its live connections must go with it,
+    // or they would keep receiving the previous user's notifications
+    const replaced = req.session.userId ? req.sessionID : undefined;
     await signIn(req, user._id.toString(), user.sessionVersion ?? 0);
+    if (replaced) onSessionEnded?.({ sessionId: replaced });
     const { password: _password, sessionVersion: _version, ...safeUser } = user.toObject();
     // Same shape as /api/me, so the client knows straight away what this user may do
     res.json({ ...safeUser, isModerator: await moderation.isModerator(user._id.toString()) });

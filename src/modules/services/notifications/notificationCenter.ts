@@ -5,6 +5,8 @@ import { DataService } from '../dataService.ts';
 
 /** A socket kept open on every page while signed in; the server pushes notifications on it. */
 let socket: ChatSocket | null = null;
+/** Whose notifications the socket receives. */
+let socketUserId: string | null = null;
 let unread = 0;
 const listeners = new Set<(notification: AppNotification) => void>();
 
@@ -29,29 +31,52 @@ export function onNotification(listener: (notification: AppNotification) => void
   return () => listeners.delete(listener);
 }
 
-/** Connects once per sign-in and loads the unread count; later calls do nothing. */
+function loadUnread(from: ChatSocket): void {
+  DataService.countUnreadNotifications()
+    .then(count => {
+      // Another user may have signed in while the answer was on its way
+      if (socket === from) setUnread(count);
+    })
+    .catch((err: unknown) => console.error('Loading the notification count failed', err));
+}
+
+/** Connects once per signed-in user and loads the unread count; repeated calls do nothing. */
 export function startNotifications(): void {
+  const userId = DataService.requireCurrent()._id;
+  if (socket && socketUserId !== userId) stopNotifications();
   const link = bell();
   if (link) link.hidden = false;
   if (socket) return;
 
-  socket = io();
-  socket.on('notification', notification => {
+  const opened: ChatSocket = io();
+  socket = opened;
+  socketUserId = userId;
+  opened.on('notification', notification => {
     setUnread(unread + 1);
     for (const listener of listeners) listener(notification);
   });
-  socket.on('connect_error', err => {
-    // The session is gone; the next page load or sign-in starts over
-    if (err.message === UNAUTHORIZED) stopNotifications();
+  opened.on('disconnect', reason => {
+    // The session was replaced or ended. socket.io does not retry this by itself; a new
+    // handshake uses the current session, or is refused when there is none
+    if (reason === 'io server disconnect' && socket === opened) opened.connect();
   });
-  DataService.countUnreadNotifications()
-    .then(setUnread)
-    .catch((err: unknown) => console.error('Loading the notification count failed', err));
+  let connectedBefore = false;
+  opened.on('connect', () => {
+    // Whatever arrived while the connection was down was not pushed
+    if (connectedBefore) loadUnread(opened);
+    connectedBefore = true;
+  });
+  opened.on('connect_error', err => {
+    // The session is gone; the next page load or sign-in starts over
+    if (err.message === UNAUTHORIZED && socket === opened) stopNotifications();
+  });
+  loadUnread(opened);
 }
 
 export function stopNotifications(): void {
   socket?.disconnect();
   socket = null;
+  socketUserId = null;
   setUnread(0);
   const link = bell();
   if (link) link.hidden = true;
