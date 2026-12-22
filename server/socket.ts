@@ -5,7 +5,8 @@ import { Server } from 'socket.io';
 import { sessionVersionFilter, type SessionEnded } from './lib/auth.ts';
 import { logger } from './lib/logger.ts';
 import type { NotificationPayload } from './lib/notifications.ts';
-import { createTokenBucket, type TokenBucketOptions } from './lib/tokenBucket.ts';
+import type { TokenBucketOptions } from './lib/tokenBucket.ts';
+import { createUserBuckets } from './lib/userBuckets.ts';
 import { ChatMessage } from './models/ChatMessage.ts';
 import { User } from './models/User.ts';
 
@@ -66,7 +67,7 @@ type SessionRequest = IncomingMessage & {
 
 /** Longer chat messages are dropped rather than broadcast to everyone. */
 export const MAX_CHAT_MESSAGE = 1000;
-/** Per connection: a burst of 5, then 5 messages a second. */
+/** Per user, over all their connections: a burst of 5, then 5 messages a second. */
 const DEFAULT_CHAT_RATE: TokenBucketOptions = { capacity: 5, refillPerSecond: 5 };
 /** Chat messages are at most a few KB; socket.io's 1 MB default only helps floods. */
 const MAX_PACKET_BYTES = 16 * 1024;
@@ -158,6 +159,7 @@ export function attachSocket(
   const online = new Map<string, number>();
   // peerId -> socket id that announced it, so nobody can announce or hang up someone else's video
   const peerOwners = new Map<string, string>();
+  const chatLimits = createUserBuckets(chatRate);
   const emitCount = () => io.to(CHAT_ROOM).emit('updateUsers', online.size);
 
   io.on('connection', socket => {
@@ -180,7 +182,8 @@ export function attachSocket(
       }
     });
 
-    const chatAllowed = createTokenBucket(chatRate);
+    const chatAllowed = chatLimits.connect(chatUser.userId);
+    socket.on('disconnect', () => chatLimits.disconnect(chatUser.userId));
     let sending: Promise<void> = Promise.resolve();
     socket.on('chat message', data => {
       // Only the text comes from the client; the sender is the signed-in user
@@ -193,7 +196,12 @@ export function attachSocket(
         return;
       }
       // Over the limit the message is dropped: one client must not flood everyone's chat
-      if (!chatAllowed()) return;
+      if (!chatAllowed()) {
+        socket.emit('newUserConnect', {
+          descr: 'You are writing too fast: your last message was not sent'
+        });
+        return;
+      }
       // Saved first, so a message everyone saw is also in the history; one sender's
       // messages are saved one after another so they arrive in the order they were sent
       sending = sending.then(async () => {
