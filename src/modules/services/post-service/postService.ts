@@ -1,6 +1,7 @@
 import type { UserPreview } from '../../../types.ts';
 import { elementCreate } from '../../helper/utils/elementCreate.ts';
 import { escapeHtml } from '../../helper/utils/escapeHtml.ts';
+import { NO_PHOTO } from '../../helper/variables.ts';
 import { DataService } from '../dataService.ts';
 
 /** Shows the like state on a like toggle, for the eye and for screen readers. */
@@ -63,7 +64,7 @@ export const PostService = {
         elementCreate({
           elem: 'div',
           class: 'feed-popup_user',
-          content: `<div class="feed-popup_user_img"><img src="${escapeHtml(like.photo)}" alt=""></div>
+          content: `<div class="feed-popup_user_img"><img src="${escapeHtml(like.photo || NO_PHOTO)}" alt=""></div>
             <div class="feed-popup_user_name">${escapeHtml(like.name)}</div>`
         })
       );

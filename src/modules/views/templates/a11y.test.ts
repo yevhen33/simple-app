@@ -4,6 +4,7 @@ import { imageFilters } from '../../helper/variables.ts';
 import { CommentService } from '../../services/commentService.ts';
 import { DataService } from '../../services/dataService.ts';
 import { bindPostEvents } from '../../services/post-service/postEvents.ts';
+import { NO_PHOTO } from '../../helper/variables.ts';
 import { PostService } from '../../services/post-service/postService.ts';
 import { commentBottom } from './comment-templates/commentBottom.ts';
 import { commentChangeView } from './comment-templates/commentChange.ts';
@@ -196,6 +197,12 @@ describe('likes list', () => {
     document.body.focus();
     pressEscape();
     expect(card.querySelector('.feed-popup')).toBeNull();
+  });
+
+  it('shows the placeholder for people without a photo', () => {
+    const { card, opener } = mount();
+    PostService.showLikes(opener, '.feed-post', [{ _id: 'u9', name: 'Bob', photo: '' }], 'Likes');
+    expect(card.querySelector('.feed-popup_user_img img')?.getAttribute('src')).toBe(NO_PHOTO);
   });
 
   it('shows one list at a time, and the replaced one no longer reacts to Escape', () => {

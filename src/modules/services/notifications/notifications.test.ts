@@ -156,4 +156,22 @@ describe('notifications page', () => {
     fakeSocket.handlers.get('notification')?.(item({ _id: 'n10' }));
     expect(page.querySelectorAll('.notification')).toHaveLength(1);
   });
+
+  it('left while loading, marks nothing as read and stops listening', async () => {
+    vi.spyOn(DataService, 'countUnreadNotifications').mockResolvedValue(2);
+    let answer: (list: AppNotification[]) => void = () => undefined;
+    vi.spyOn(DataService, 'getNotifications').mockReturnValue(
+      new Promise(resolve => (answer = resolve))
+    );
+    const markRead = vi.spyOn(DataService, 'markNotificationsRead').mockResolvedValue(null);
+    startNotifications();
+
+    const rendering = notificationsPage.render();
+    notificationsPage.destroy();
+    answer([item()]);
+    await rendering;
+    fakeSocket.handlers.get('notification')?.(item({ _id: 'n2' }));
+
+    expect(markRead).not.toHaveBeenCalled();
+  });
 });
