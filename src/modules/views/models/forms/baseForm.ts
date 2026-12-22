@@ -49,7 +49,7 @@ export class BasicForm {
 
   private bind(form: HTMLFormElement, location: string): void {
     form.addEventListener('submit', handleFormSubmit);
-    form.querySelectorAll<HTMLElement>('#togglePassword').forEach(setupPasswordToggle);
+    form.querySelectorAll<HTMLElement>('button.eye').forEach(setupPasswordToggle);
     form.querySelectorAll<HTMLInputElement>('input[type="file"]').forEach(setupDropZone);
     if (location === HISTORY_BACK) {
       form.querySelector('.form-change a')?.addEventListener('click', e => {

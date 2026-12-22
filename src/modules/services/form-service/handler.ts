@@ -48,7 +48,8 @@ export async function handleFormSubmit(e: SubmitEvent): Promise<void> {
     return;
   }
 
-  const button = form.querySelector('button');
+  // Not just any button: the password toggle comes first
+  const button = form.querySelector<HTMLButtonElement>('button.btn');
   if (button) button.disabled = true;
   try {
     await ACTIONS[form.id](form);

@@ -1,6 +1,7 @@
 import type { User } from '../../../../types.ts';
 import { escapeHtml } from '../../../helper/utils/escapeHtml.ts';
 import { LIMITS, NO_PHOTO } from '../../../helper/variables.ts';
+import { passwordToggle } from './passwordToggle.ts';
 
 export function changeContent(user: User): string {
   const img = escapeHtml(user.photo || NO_PHOTO);
@@ -24,7 +25,7 @@ export function changeContent(user: User): string {
     <div class="form-input">
       <label for="password">New password:</label>
       <input type="password" name="password" id="password" placeholder="Leave empty to keep" autocomplete="new-password" data-validate="optionalPassword">
-      <i class="eye" id="togglePassword"><img src="./img/eye.png" alt="Show password"/></i>
+      ${passwordToggle}
       <div class="input-error">Incorrect filing</div>
     </div>
     <div class="form-input">

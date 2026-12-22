@@ -1,4 +1,5 @@
 import { LIMITS } from '../../../helper/variables.ts';
+import { passwordToggle } from './passwordToggle.ts';
 export const registerContent = `
   <div class="form-foto">
     <div class="form-foto_title">Upload profile photo<br><span>(.jpg, .png, .webp)</span></div>
@@ -34,7 +35,7 @@ export const registerContent = `
   <div class="form-input">
     <label for="password">Password:</label>
     <input type="password" name="password" id="password" placeholder="min 8 characters*" autocomplete="new-password" data-validate="required, password">
-    <i class="eye" id="togglePassword"><img src="./img/eye.png" alt="Show password"/></i>
+    ${passwordToggle}
     <div class="input-error">Incorrect filing</div>
   </div>
   <div class="form-input">

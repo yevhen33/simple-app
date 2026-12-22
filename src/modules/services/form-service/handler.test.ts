@@ -12,7 +12,9 @@ function renderLogin() {
   };
   const submit = () => {
     form.dispatchEvent(new SubmitEvent('submit', { cancelable: true }));
-    return vi.waitFor(() => expect(form.querySelector('button')?.disabled).toBe(false));
+    return vi.waitFor(() =>
+      expect(form.querySelector<HTMLButtonElement>('button.btn')?.disabled).toBe(false)
+    );
   };
   return { form, fill, submit };
 }

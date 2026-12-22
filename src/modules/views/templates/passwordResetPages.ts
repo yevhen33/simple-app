@@ -1,6 +1,7 @@
 import { elementCreate } from '../../helper/utils/elementCreate.ts';
 import { FORMS } from '../../helper/variables.ts';
 import { BasicForm } from '../models/forms/baseForm.ts';
+import { passwordToggle } from './form-content/passwordToggle.ts';
 
 const forgotContent = `
   <div class="form-input">
@@ -13,7 +14,7 @@ const resetContent = `
   <div class="form-input">
     <label for="password">New password:</label>
     <input type="password" name="password" id="password" placeholder="min 8 characters*" autocomplete="new-password" data-validate="required, password">
-    <i class="eye" id="togglePassword"><img src="./img/eye.png" alt="Show password"/></i>
+    ${passwordToggle}
     <div class="input-error">Incorrect filing</div>
   </div>
   <div class="form-input">
