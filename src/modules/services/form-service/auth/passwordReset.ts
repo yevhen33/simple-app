@@ -31,6 +31,6 @@ export async function resetPassword(form: HTMLFormElement): Promise<void> {
     throw err;
   }
   form.reset();
-  form.querySelector('button')?.remove();
+  form.querySelector('button.btn')?.remove();
   showFormNotice(form, 'Your password is changed. Sign in with the new one.');
 }

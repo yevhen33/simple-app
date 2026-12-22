@@ -55,7 +55,7 @@ describe('password reset forms', () => {
     await resetPassword(element);
 
     expect(reset).toHaveBeenCalledWith('tok123', 'brand-new-pass');
-    expect(element.querySelector('button')).toBeNull();
+    expect(element.querySelector('button.btn')).toBeNull();
     expect(element.querySelector('.form-error')?.textContent).toMatch(/password is changed/);
   });
 
@@ -67,6 +67,6 @@ describe('password reset forms', () => {
     await resetPassword(element);
 
     expect(element.querySelector('.form-error')?.textContent).toBe(ERRORSFORM.resetLink);
-    expect(element.querySelector('button')).not.toBeNull();
+    expect(element.querySelector('button.btn')).not.toBeNull();
   });
 });

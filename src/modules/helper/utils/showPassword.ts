@@ -6,16 +6,20 @@ export function setupPasswordToggle(toggle: HTMLElement): void {
   if (!(input instanceof HTMLInputElement)) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  const show = (visible: boolean) => {
+    toggle.classList.toggle('show', visible);
+    toggle.setAttribute('aria-pressed', String(visible));
+  };
   const hide = () => {
     input.type = 'password';
-    toggle.classList.remove('show');
+    show(false);
   };
 
   toggle.addEventListener('click', () => {
     clearTimeout(timer);
     if (input.type === 'password') {
       input.type = 'text';
-      toggle.classList.add('show');
+      show(true);
       timer = setTimeout(hide, REVEAL_MS);
     } else {
       hide();

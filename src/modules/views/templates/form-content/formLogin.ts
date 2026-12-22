@@ -1,3 +1,5 @@
+import { passwordToggle } from './passwordToggle.ts';
+
 export const loginContent = `
   <div class="form-img"><img src="./img/not-foto.png" alt=""></div>
   <div class="form-input">
@@ -8,7 +10,7 @@ export const loginContent = `
   <div class="form-input">
     <label for="password">Password:</label>
     <input type="password" name="password" id="password" placeholder="Password*" autocomplete="current-password" data-validate="required">
-    <i class="eye" id="togglePassword"><img src="./img/eye.png" alt="Show password"/></i>
+    ${passwordToggle}
     <div class="input-error">Incorrect filing</div>
   </div>
   <a class="form-forgot" href="#forgot">Forgot password?</a>`;

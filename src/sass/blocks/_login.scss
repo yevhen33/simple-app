@@ -128,6 +128,11 @@
         &:focus {
           outline: none;
         }
+        // The rules for text inputs above are stronger than the global focus ring
+        &:focus-visible {
+          outline: 2px solid var(--color-link);
+          outline-offset: 2px;
+        }
         &:hover {
           border-radius: 100%;
           box-shadow: none;
@@ -142,21 +147,27 @@
       }
       & .eye {
         position: absolute;
-        width: 16px;
-        height: 16px;
-        right: 12px;
-        bottom: 16px;
+        // The icon is 16px; the padding makes the target 24px (WCAG 2.5.8)
+        width: 24px;
+        height: 24px;
+        padding: 4px;
+        right: 8px;
+        bottom: 12px;
+        border: none;
+        background: none;
         cursor: pointer;
         & img {
+          display: block;
           width: 100%;
         }
         &::before {
           content: '';
           position: absolute;
-          width: 100%;
+          width: 16px;
           height: 1px;
           background: var(--color-text);
-          bottom: 3px;
+          left: 4px;
+          bottom: 7px;
           transform: rotate(45deg);
         }
         &.show {
