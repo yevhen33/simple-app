@@ -3,7 +3,9 @@ import { rename, rm } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import type { FilterJob } from '../imageFilterWorker.ts';
+import type { FilterJob, FilterResult } from '../imageFilterWorker.ts';
+import { HttpError } from './httpError.ts';
+import { logger } from './logger.ts';
 
 const WORKER_URL = new URL('../imageFilterWorker.ts', import.meta.url);
 
@@ -38,9 +40,14 @@ function runWorker(job: FilterJob): Promise<void> {
       resourceLimits: { maxOldGenerationSizeMb: WORKER_HEAP_MB }
     });
     let finished = false;
-    worker.once('message', () => {
+    worker.once('message', (result: FilterResult) => {
       finished = true;
-      resolve();
+      if (result.status === 'done') {
+        resolve();
+        return;
+      }
+      logger.warn({ reason: result.reason }, 'An image could not be decoded for a filter');
+      reject(new HttpError(400, 'This image cannot be edited'));
     });
     worker.once('error', reject);
     worker.once('exit', code => {

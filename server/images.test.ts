@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { imageSize } from 'image-size';
 import { Jimp } from 'jimp';
 import { describe, expect, it } from 'vitest';
 import { imageFilters, isImageFilterName } from './imageFilters.ts';
@@ -8,6 +9,8 @@ import { resolveUpload } from './lib/uploads.ts';
 import { setupTestApp, signUp } from './test/setup.ts';
 
 const app = setupTestApp();
+
+const WEBP_BASE64 = 'UklGRh4AAABXRUJQVlA4TBEAAAAvAQAAAA8Q87//8x8OMqL/AQA=';
 
 async function pngBuffer(width = 4, height = 4): Promise<Buffer> {
   return new Jimp({ width, height, color: 0xff0000ff }).getBuffer('image/png');
@@ -87,6 +90,25 @@ describe('image endpoints', () => {
     expect(res.status).toBe(204);
     expect((await readFile(file)).equals(original)).toBe(false);
   });
+
+  it.each(Object.keys(imageFilters))(
+    'applies %s to a WebP image and keeps the format',
+    async filter => {
+      const file = path.join(app.uploadsDir, `user-${filter}.webp`);
+      // 2×1 pixels, red and blue: every filter, the mirror too, changes something
+      const original = Buffer.from(WEBP_BASE64, 'base64');
+      await writeFile(file, original);
+      const { agent } = await signUp(app);
+      await agent.post('/api/posts').send({ imageSrc: `user-${filter}.webp` });
+
+      const res = await agent.post(`/api/uploads/user-${filter}.webp/filters`).send({ filter });
+
+      expect(res.status).toBe(204);
+      const changed = await readFile(file);
+      expect(changed.equals(original)).toBe(false);
+      expect(imageSize(changed)).toMatchObject({ type: 'webp', width: 2, height: 1 });
+    }
+  );
 
   it('refuses unknown filters and paths outside uploads', async () => {
     const { agent } = await signUp(app);

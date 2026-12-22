@@ -32,6 +32,8 @@
   },
   "dependencies": {
     "@fontsource/montserrat": "^5.3.1",
+    "@jimp/core": "^2.3.1",
+    "@jimp/wasm-webp": "^2.3.1",
     "bcryptjs": "^3.0.3",
     "connect-mongo": "^6.0.0",
     "express": "^5.3.0",
