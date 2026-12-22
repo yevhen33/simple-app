@@ -83,3 +83,13 @@ export function requireSelf(req: Request, userId: string): void {
 export function isDuplicateKeyError(err: unknown): boolean {
   return typeof err === 'object' && err !== null && 'code' in err && err.code === 11000;
 }
+
+/**
+ * The 4xx status Express and body-parser put on errors about the request itself:
+ * invalid JSON, a body that is too large, a malformed URL. Undefined for anything else.
+ */
+export function clientErrorStatus(err: unknown): number | undefined {
+  if (!(err instanceof Error) || !('status' in err)) return undefined;
+  const { status } = err;
+  return typeof status === 'number' && status >= 400 && status < 500 ? status : undefined;
+}
