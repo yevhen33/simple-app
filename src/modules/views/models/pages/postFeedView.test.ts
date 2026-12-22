@@ -1,3 +1,4 @@
+import type { FeedPost } from '../../../../types.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** A fresh feed: the view keeps its page-size choice in module state. */
@@ -77,5 +78,96 @@ describe('feed pagination', () => {
     await vi.waitFor(() => expect(filterData.mock.calls.length).toBeGreaterThan(calls));
     await vi.waitFor(() => expect(root.querySelector('.pagination nav')).not.toBeNull());
     expect(document.activeElement).toBe(sort);
+  });
+});
+
+describe('feed contents', () => {
+  const post = (id: string): FeedPost => ({
+    _id: id,
+    title: id,
+    description: '',
+    imageSrc: 'x.png',
+    created: '2026-01-01T00:00:00Z',
+    user: { _id: 'u1', name: 'Ann' },
+    likes: []
+  });
+
+  /** One post per page, served from `posts`, which a delete shrinks. */
+  async function feedOf(posts: string[], { page = 1, filter }: { page?: number; filter?: string }) {
+    vi.resetModules();
+    localStorage.setItem('currentPagePosts', String(page));
+    if (filter) localStorage.setItem('filterPosts', JSON.stringify(filter));
+    const { DataService } = await import('../../../services/dataService.ts');
+    const { FiltersPost } = await import('../../../services/post-service/filterPosts.ts');
+    DataService.installCurrentUser({ _id: 'u1', login: 'a@b.c', name: 'Ann', photo: '' });
+    vi.spyOn(DataService, 'countCommentsPost').mockResolvedValue(0);
+    vi.spyOn(DataService, 'deletePost').mockImplementation(async id => {
+      posts.splice(posts.indexOf(id), 1);
+      return null;
+    });
+    vi.spyOn(FiltersPost, 'counterPosts').mockImplementation(async () => posts.length);
+    const filterData = vi
+      .spyOn(FiltersPost, 'filterData')
+      .mockImplementation(async (_filter, n) => posts.slice(n - 1, n).map(post));
+    const { postFeed } = await import('./postFeedView.ts');
+    const root = document.createElement('div');
+    root.id = 'root';
+    document.body.append(root);
+    return { root, filterData, DataService, open: () => root.replaceChildren(postFeed.render()) };
+  }
+  const titles = (root: HTMLElement) =>
+    [...root.querySelectorAll('.feed-post_title')].map(title => title.textContent);
+
+  it('shows the last page when the stored one no longer exists', async () => {
+    const { root, open, DataService } = await feedOf(['a', 'b'], { page: 5 });
+    open();
+    await vi.waitFor(() => expect(titles(root)).toEqual(['b']));
+    expect(root.querySelector('[aria-current="page"]')?.textContent).toBe('2');
+    expect(DataService.getCurrentPagePosts()).toBe(2);
+  });
+
+  it('moves to the previous page after the last post of a page is deleted', async () => {
+    const { root, open } = await feedOf(['a', 'b'], { page: 2 });
+    open();
+    await vi.waitFor(() => expect(titles(root)).toEqual(['b']));
+
+    root.querySelector<HTMLButtonElement>('.feed-post_delete')?.click();
+
+    await vi.waitFor(() => expect(titles(root)).toEqual(['a']));
+    // One post is left: nothing to page through
+    expect(root.querySelector('.pagination nav')).toBeNull();
+  });
+
+  it('shows an empty feed when there are no posts', async () => {
+    const { root, open, filterData } = await feedOf([], {});
+    open();
+    await vi.waitFor(() => expect(filterData).toHaveBeenCalled());
+    expect(titles(root)).toEqual([]);
+  });
+
+  it('ignores an answer that arrives after a newer one', async () => {
+    const { root, open, filterData } = await feedOf(['a'], {});
+    let answerFirst: (posts: FeedPost[]) => void = () => undefined;
+    filterData
+      .mockReturnValueOnce(new Promise(resolve => (answerFirst = resolve)))
+      .mockResolvedValueOnce([post('newer')]);
+    open();
+    root.querySelector<HTMLButtonElement>('.btn-filter')?.click();
+    await vi.waitFor(() => expect(titles(root)).toEqual(['newer']));
+
+    answerFirst([post('stale')]);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(titles(root)).toEqual(['newer']);
+  });
+
+  it.each([
+    ['myPosts', 'Only my posts'],
+    ['oldPosts', 'Feed all posts'],
+    [undefined, 'New posts above']
+  ])('with the stored filter %s the title is "%s"', async (filter, title) => {
+    const { root, open } = await feedOf(['a'], { filter });
+    open();
+    expect(root.querySelector('.feed-title')?.textContent).toBe(title);
+    await vi.waitFor(() => expect(titles(root)).toEqual(['a']));
   });
 });
