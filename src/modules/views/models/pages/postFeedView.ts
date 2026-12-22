@@ -5,6 +5,7 @@ import { bindPostEvents } from '../../../services/post-service/postEvents.ts';
 import { PostService } from '../../../services/post-service/postService.ts';
 import { setPageLayout } from '../../../helper/utils/dom.ts';
 import { elementCreate } from '../../../helper/utils/elementCreate.ts';
+import { clampPage } from '../../../helper/utils/pagination.ts';
 import { renderAll } from '../../../helper/utils/renderAll.ts';
 import { feedPosts } from '../../templates/feedPostsPage.ts';
 import { paginationView } from '../../templates/paginationView.ts';
@@ -18,25 +19,38 @@ const FILTER_BUTTONS: { text: string; title: string; filter: PostFilter }[] = [
   { text: 'Old Top', title: 'Feed all posts', filter: 'oldPosts' },
   { text: 'My Posts', title: 'Only my posts', filter: 'myPosts' }
 ];
+const DEFAULT_FILTER: PostFilter = 'newPosts';
 
 class FeedView implements View {
   private paginationLimit: number = DataService.getPaginationLimit() ?? 1;
+  /** Number of the newest load; an older one that answers later is dropped. */
+  private latestLoad = 0;
 
   private async pagination(
     postsWrapper: HTMLElement,
     paginationBlock: HTMLElement,
     keepFocus: boolean
   ): Promise<void> {
-    const currentPage = DataService.getCurrentPagePosts() ?? 1;
-    DataService.installCurrentPagePosts(currentPage);
-    const filter = DataService.getFilterPosts() ?? 'newPosts';
+    const load = ++this.latestLoad;
+    const limit = this.paginationLimit;
+    const wantedPage = DataService.getCurrentPagePosts() ?? 1;
+    const filter = DataService.getFilterPosts() ?? DEFAULT_FILTER;
     DataService.installFilterPosts(filter);
 
-    const [total, posts] = await Promise.all([
+    const [total, wantedPosts] = await Promise.all([
       FiltersPost.counterPosts(filter),
-      FiltersPost.filterData(filter, currentPage, this.paginationLimit)
+      FiltersPost.filterData(filter, wantedPage, limit)
     ]);
+    // The page may be gone: its posts were deleted since it was stored
+    const currentPage = clampPage(wantedPage, Math.ceil(total / limit));
+    const posts =
+      currentPage === wantedPage
+        ? wantedPosts
+        : await FiltersPost.filterData(filter, currentPage, limit);
     const cards = await renderAll(posts, post => feedPosts(post, DataService, PostService));
+    if (load !== this.latestLoad) return;
+
+    DataService.installCurrentPagePosts(currentPage);
     postsWrapper.replaceChildren(...cards);
     this.paginationList(paginationBlock, total, postsWrapper);
     // The clicked page button was replaced; keyboard users continue from the current page
@@ -101,7 +115,12 @@ class FeedView implements View {
   render(): HTMLElement {
     setPageLayout({ main: true });
 
-    const title = elementCreate({ elem: 'h1', class: 'feed-title', text: 'Feed all posts' });
+    const filter = DataService.getFilterPosts() ?? DEFAULT_FILTER;
+    const title = elementCreate({
+      elem: 'h1',
+      class: 'feed-title',
+      text: FILTER_BUTTONS.find(button => button.filter === filter)?.title
+    });
     const postsWrapper = elementCreate({ elem: 'div', class: 'feed-wrapper' });
     const paginationBlock = elementCreate({ elem: 'div', class: 'pagination' });
     const feed = elementCreate({ elem: 'div', class: 'feed-content' });
@@ -144,7 +163,8 @@ class FeedView implements View {
     const wrapper = elementCreate({ elem: 'div', class: 'feed' });
     wrapper.append(feed, sidebar);
 
-    bindPostEvents(postsWrapper);
+    // The next post moves up into the free place, and the page count may change
+    bindPostEvents(postsWrapper, () => this.refresh(postsWrapper, paginationBlock));
     this.refresh(postsWrapper, paginationBlock);
     return wrapper;
   }
