@@ -10,7 +10,7 @@ import {
 import { deleteAccount } from '../lib/accounts.ts';
 import { sendConfirmation } from '../lib/emailConfirmation.ts';
 import { HttpError } from '../lib/httpError.ts';
-import { requireUsableUpload } from '../lib/images.ts';
+import { removeUnusedUpload, requireUsableUpload } from '../lib/images.ts';
 import { checkPassword, hashPassword, requireValidNewPassword } from '../lib/password.ts';
 import {
   CASE_INSENSITIVE,
@@ -23,7 +23,6 @@ import {
   requireSelf,
   requireString
 } from '../lib/requests.ts';
-import { removeUpload } from '../lib/uploads.ts';
 import { User } from '../models/User.ts';
 import { formFields, type RouteContext } from './context.ts';
 
@@ -127,7 +126,7 @@ export function userRoutes(context: RouteContext): Router {
       onSessionEnded?.({ userId: id, exceptSessionId: req.sessionID });
     }
     if (update.photo && previous.photo && update.photo !== previous.photo) {
-      await removeUpload(uploadsDir, previous.photo);
+      await removeUnusedUpload(uploadsDir, previous.photo);
     }
     res.json(await User.findById(previous._id));
   });

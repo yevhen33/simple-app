@@ -5,7 +5,7 @@ import { onlyForPut } from '../lib/writeLimits.ts';
 import { currentUserId, requireAuth } from '../lib/auth.ts';
 import { requireConfirmedEmail } from '../lib/emailConfirmation.ts';
 import { HttpError } from '../lib/httpError.ts';
-import { requireUsableUpload } from '../lib/images.ts';
+import { removeUnusedUpload, requireUsableUpload } from '../lib/images.ts';
 import {
   FORBIDDEN,
   fields,
@@ -16,7 +16,6 @@ import {
   requireString,
   type Fields
 } from '../lib/requests.ts';
-import { removeUpload } from '../lib/uploads.ts';
 import { Post } from '../models/Post.ts';
 import { formFields, type RouteContext } from './context.ts';
 
@@ -98,7 +97,7 @@ export function postRoutes({
     const previous = await Post.findByIdAndUpdate(own._id, update, { runValidators: true });
     if (!previous) throw new HttpError(404, 'Post not found');
     if (update.imageSrc && update.imageSrc !== previous.imageSrc) {
-      await removeUpload(uploadsDir, previous.imageSrc);
+      await removeUnusedUpload(uploadsDir, previous.imageSrc);
     }
     res.json(await Post.findById(previous._id));
   });
