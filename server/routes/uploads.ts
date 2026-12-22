@@ -9,6 +9,7 @@ import {
 } from '../lib/auth.ts';
 import { HttpError } from '../lib/httpError.ts';
 import { assertImageWithinLimits } from '../lib/imageLimits.ts';
+import { withImageLock } from '../lib/imageLock.ts';
 import { requireOwnImage, storedName } from '../lib/images.ts';
 import { CASE_INSENSITIVE, fields } from '../lib/requests.ts';
 import { keepOriginal, removeUpload, resolveUpload, restoreOriginal } from '../lib/uploads.ts';
@@ -21,7 +22,8 @@ export function uploadRoutes({
   uploadsDir,
   upload,
   authRateLimit,
-  userUploadRateLimit
+  userUploadRateLimit,
+  writeLimiters
 }: RouteContext): Router {
   const router = Router();
   const anonymousUploadLimiter = createRateLimiter(authRateLimit, { anonymousOnly: true });
@@ -69,19 +71,26 @@ export function uploadRoutes({
   });
 
   // Filters stack on the current image; the unfiltered one is kept so it can be restored
-  router.post('/uploads/:name/filters', formFields(upload), async (req, res) => {
-    const filter = fields(req).filter;
-    if (!isImageFilterName(filter)) throw new HttpError(400, 'Unknown filter');
-    const filePath = await ownUpload(req);
-    await assertImageWithinLimits(filePath);
-    await keepOriginal(filePath);
-    await applyFilterInWorker({ filePath, filter });
-    res.status(204).end();
-  });
+  router.post(
+    '/uploads/:name/filters',
+    writeLimiters.filters,
+    formFields(upload),
+    async (req, res) => {
+      const filter = fields(req).filter;
+      if (!isImageFilterName(filter)) throw new HttpError(400, 'Unknown filter');
+      const filePath = await ownUpload(req);
+      await withImageLock(filePath, async () => {
+        await assertImageWithinLimits(filePath);
+        await keepOriginal(filePath);
+        await applyFilterInWorker({ filePath, filter });
+      });
+      res.status(204).end();
+    }
+  );
 
   router.delete('/uploads/:name/filters', async (req, res) => {
     const filePath = await ownUpload(req);
-    if (!(await restoreOriginal(filePath))) {
+    if (!(await withImageLock(filePath, () => restoreOriginal(filePath)))) {
       throw new HttpError(409, 'No filter has been applied to this image');
     }
     res.status(204).end();
