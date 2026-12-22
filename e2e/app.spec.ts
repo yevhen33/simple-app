@@ -256,6 +256,10 @@ test('two users chat and see each other on video', async ({ browser }) => {
   for (const page of [ann, bob]) {
     await expect(page.locator('.video video')).toHaveCount(2, { timeout: 20_000 });
   }
+
+  // Ann joined last, so she answered Bob's call; his picture goes away when his tab closes
+  await bob.close();
+  await expect(ann.locator('.video video')).toHaveCount(1, { timeout: 4_000 });
 });
 
 test('signed out, the header offers only the theme toggle, and it works', async ({ page }) => {

@@ -43,8 +43,20 @@ export function startVideoCall({
   roomId,
   peers
 }: VideoCallOptions): void {
+  /** Remembers a call, made or answered, so it can be ended when the other side leaves. */
+  const track = (peerId: string, call: MediaConnection): void => {
+    peers.set(peerId, call);
+    call.on('close', () => {
+      // The same person may have called again meanwhile
+      if (peers.get(peerId) === call) peers.delete(peerId);
+    });
+  };
+
   peer.on('call', call => {
+    track(call.peer, call);
     void localStream.then(stream => {
+      // The caller left while the camera prompt was open
+      if (peers.get(call.peer) !== call) return;
       // Without a camera we still see and hear the others
       if (stream) call.answer(stream);
       else call.answer();
@@ -58,7 +70,7 @@ export function startVideoCall({
       if (!stream) return;
       const call = peer.call(peerId, stream);
       showRemote(parent, call);
-      peers.set(peerId, call);
+      track(peerId, call);
     });
   });
 
