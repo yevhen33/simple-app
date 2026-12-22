@@ -22,6 +22,7 @@ const post = (userId: string): FeedPost => ({
   imageSrc: 'p.png',
   created: '2026-01-01T00:00:00.000Z',
   user: { _id: userId, name: 'Bob' },
+  commentCount: 0,
   likes: []
 });
 
@@ -38,7 +39,6 @@ const report = (overrides: Partial<Report> = {}): Report => ({
 
 beforeEach(() => {
   document.body.innerHTML = '<header></header><main id="root"></main>';
-  vi.spyOn(DataService, 'countCommentsPost').mockResolvedValue(0);
 });
 afterEach(() => vi.restoreAllMocks());
 

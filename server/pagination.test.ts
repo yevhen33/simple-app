@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './app.ts';
 import { Comment } from './models/Comment.ts';
 import { Post } from './models/Post.ts';
@@ -130,6 +130,22 @@ describe('comments', () => {
     const cappedTop = capped.body.filter((c: { parentId?: string }) => !c.parentId);
     expect(cappedTop).toHaveLength(TOTAL - MAX_PAGE_SIZE);
     expect(capped.body.at(-1).content).toBe('reply 2');
+  });
+
+  it('sends the comment count of each post along with the feed, in one query', async () => {
+    const quiet = await Post.create({ user: annId, imageSrc: 'y.png' });
+    const aggregate = vi.spyOn(Comment, 'aggregate');
+    const count = vi.spyOn(Comment, 'countDocuments');
+    const feed = await ann.get('/api/posts').query({ limit: '50' });
+
+    expect(feed.body[0]).toMatchObject({ user: { name: 'Ann' }, likes: [] });
+    const counts = new Map(
+      feed.body.map((p: { _id: string; commentCount: number }) => [p._id, p.commentCount])
+    );
+    expect(counts.get(postId)).toBe(TOTAL + 3);
+    expect(counts.get(quiet._id.toString())).toBe(0);
+    expect(aggregate).toHaveBeenCalledOnce();
+    expect(count).not.toHaveBeenCalled();
   });
 
   it('counts every comment of a post, replies included', async () => {

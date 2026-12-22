@@ -31,8 +31,7 @@ export async function feedPosts(
     : '';
   const ownerActions = editAction + deleteAction;
 
-  const commentCount = await Data.countCommentsPost(post._id);
-  const commentCounter = commentCount > 0 ? `Comments: ${commentCount}` : '';
+  const commentCounter = post.commentCount > 0 ? `Comments: ${post.commentCount}` : '';
 
   const wrapper = elementCreate({
     elem: 'div',

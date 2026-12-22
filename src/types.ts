@@ -32,6 +32,8 @@ export interface Post {
 }
 
 export interface FeedPost extends Omit<Post, 'user'> {
+  /** Comments and replies. */
+  commentCount: number;
   user: Pick<UserPreview, '_id' | 'name'>;
 }
 

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { Types } from 'mongoose';
 import { logger } from '../lib/logger.ts';
 import { notify } from '../lib/notifications.ts';
 import { onlyForPut } from '../lib/writeLimits.ts';
@@ -16,6 +17,7 @@ import {
   requireString,
   type Fields
 } from '../lib/requests.ts';
+import { Comment } from '../models/Comment.ts';
 import { Post } from '../models/Post.ts';
 import { formFields, type RouteContext } from './context.ts';
 
@@ -27,6 +29,15 @@ function authorFilter(query: Fields): { user?: string } {
   if (author === undefined) return {};
   if (typeof author !== 'string') throw new HttpError(400, 'Invalid author');
   return { user: author };
+}
+
+/** Comments and replies per post, in one query for a whole page; posts without any are left out. */
+async function countComments(posts: Types.ObjectId[]): Promise<Map<string, number>> {
+  const counts = await Comment.aggregate<{ _id: Types.ObjectId; count: number }>([
+    { $match: { post: { $in: posts } } },
+    { $group: { _id: '$post', count: { $sum: 1 } } }
+  ]);
+  return new Map(counts.map(({ _id, count }) => [String(_id), count]));
 }
 
 /** Posts, their likes, and counts. */
@@ -57,7 +68,10 @@ export function postRoutes({
       .sort({ created: order, _id: order })
       .skip(skip)
       .limit(limit);
-    res.json(posts);
+    const counts = await countComments(posts.map(post => post._id));
+    res.json(
+      posts.map(post => ({ ...post.toJSON(), commentCount: counts.get(String(post._id)) ?? 0 }))
+    );
   });
 
   router.get('/posts/count', async (req, res) => {

@@ -19,7 +19,8 @@ const post: FeedPost = {
   imageSrc: 'user-1.png',
   created: '2026-01-01T00:00:00Z',
   user: { _id: 'u1', name: XSS },
-  likes: ['u1']
+  likes: ['u1'],
+  commentCount: 0
 };
 
 beforeEach(() => {
@@ -31,7 +32,6 @@ beforeEach(() => {
 
 describe('feedPosts', () => {
   it('renders user content as text, never as markup', async () => {
-    vi.spyOn(DataService, 'countCommentsPost').mockResolvedValue(0);
     const card = await feedPosts(post, DataService, PostService);
 
     expect(card.querySelectorAll('img[onerror]')).toHaveLength(0);
@@ -39,8 +39,17 @@ describe('feedPosts', () => {
     expect(card.querySelector('.feed-post_name')?.textContent).toBe(XSS);
   });
 
+  it('shows the comment count that came with the post, without asking for it', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const some = await feedPosts({ ...post, commentCount: 3 }, DataService, PostService);
+    const none = await feedPosts(post, DataService, PostService);
+
+    expect(some.querySelector('.feed-post_counter')?.textContent).toContain('Comments: 3');
+    expect(none.querySelector('.feed-post_counter')?.textContent).not.toContain('Comments');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it('shows owner actions and the liked state for the author', async () => {
-    vi.spyOn(DataService, 'countCommentsPost').mockResolvedValue(0);
     const card = await feedPosts(post, DataService, PostService);
 
     expect(card.querySelector('[data-event="post-delete"]')).not.toBeNull();
@@ -48,7 +57,6 @@ describe('feedPosts', () => {
   });
 
   it('hides owner actions from other users', async () => {
-    vi.spyOn(DataService, 'countCommentsPost').mockResolvedValue(0);
     const card = await feedPosts(
       { ...post, user: { _id: 'u2', name: 'Bob' } },
       DataService,

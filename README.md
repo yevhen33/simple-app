@@ -119,7 +119,7 @@ sign-up photo upload needs a session. Lists take `?page=&limit=` (20 by default,
 | `POST /api/uploads`                                                         | store an image (field `image`), answers `{ "name": "…" }`                                           |
 | `DELETE /api/uploads/:name`                                                 | delete your photo                                                                                   |
 | `POST`, `DELETE /api/uploads/:name/filters`                                 | apply a filter (`{ "filter": "invert" }`) · restore the original                                    |
-| `GET /api/posts` · `GET /api/posts/count`                                   | the feed (`?order=newest\|oldest&author=<id>`) · how many                                           |
+| `GET /api/posts` · `GET /api/posts/count`                                   | the feed with `commentCount` (`?order=newest\|oldest&author=<id>`) · how many                       |
 | `POST /api/posts` · `GET`, `PATCH`, `DELETE /api/posts/:id`                 | create · read, edit or delete your own                                                              |
 | `GET`, `PUT`, `DELETE /api/posts/:id/likes`                                 | who liked it · like · take the like back                                                            |
 | `GET`, `POST /api/posts/:id/comments` · `GET /api/posts/:id/comments/count` | a page of comments with their replies · comment or reply (`parentId`) · how many                    |

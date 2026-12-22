@@ -319,8 +319,6 @@ export const DataService = {
       `/posts/${id(postId)}/comments${pageQuery({ page, limit: LIST_PAGE_SIZE })}`,
       'GET'
     ),
-  countCommentsPost: (postId: string) =>
-    sendRequest<number>(`/posts/${id(postId)}/comments/count`, 'GET'),
   deleteComment: (commentId: string) => sendRequest<null>(`/comments/${id(commentId)}`, 'DELETE'),
   report: (target: ReportTarget, targetId: string, reason: string) =>
     sendRequest<{ _id: string }>('/reports', 'POST', { target, id: targetId, reason }),
