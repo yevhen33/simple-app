@@ -3,6 +3,20 @@ import { elementCreate } from '../../helper/utils/elementCreate.ts';
 import { escapeHtml } from '../../helper/utils/escapeHtml.ts';
 import { ApiError, DataService } from '../../services/dataService.ts';
 
+/**
+ * Asks the server again instead of assuming: confirming may also bring moderator rights,
+ * and the opened link may belong to another account than the signed-in one.
+ */
+async function reloadCurrentUser(): Promise<void> {
+  try {
+    const user = await DataService.loadCurrentUser();
+    if (user) DataService.installCurrentUser(user);
+  } catch (err) {
+    // The confirmation itself worked; the next page load catches up
+    console.error('Reloading the current user failed', err);
+  }
+}
+
 /** On every page while the signed-in user's address is not confirmed; empty otherwise. */
 export function confirmBanner(user: CurrentUser | null): HTMLElement[] {
   if (!user || user.emailVerified !== false) return [];
@@ -26,7 +40,7 @@ export function confirmBanner(user: CurrentUser | null): HTMLElement[] {
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         // Confirmed in another tab or device meanwhile
-        DataService.installCurrentUser({ ...user, emailVerified: true });
+        await reloadCurrentUser();
         banner.remove();
         return;
       }
@@ -71,6 +85,6 @@ export async function confirmEmailPage(token: string): Promise<HTMLElement> {
     }
     throw err;
   }
-  if (user) DataService.installCurrentUser({ ...user, emailVerified: true });
+  if (user) await reloadCurrentUser();
   return resultCard('Email confirmed', 'Thank you! Your address is confirmed.', next, action);
 }
