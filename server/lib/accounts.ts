@@ -5,10 +5,11 @@ import { Post } from '../models/Post.ts';
 import { Report, deleteReportsFor } from '../models/Report.ts';
 import { User } from '../models/User.ts';
 import type { SessionEnded } from './auth.ts';
+import { removeUnusedUpload } from './images.ts';
 import { logger } from './logger.ts';
 import { removeUpload } from './uploads.ts';
 
-/** Deletes a post with its comments, the reports and notifications about them, and its image. */
+/** Deletes a post with its comments, the reports and notifications about them, and its unshared image. */
 export async function deletePostCascade(uploadsDir: string, postId: string): Promise<void> {
   const post = await Post.findByIdAndDelete(postId);
   if (!post) return;
@@ -16,7 +17,7 @@ export async function deletePostCascade(uploadsDir: string, postId: string): Pro
   await deleteReportsFor([post._id.toString(), ...comments.map(comment => String(comment._id))]);
   await Notification.deleteMany({ post: post._id });
   await Comment.deleteMany({ post: post._id });
-  await removeUpload(uploadsDir, post.imageSrc);
+  await removeUnusedUpload(uploadsDir, post.imageSrc);
 }
 
 /**

@@ -4,7 +4,7 @@ import type { Request } from 'express';
 import { currentUserId } from './auth.ts';
 import { HttpError } from './httpError.ts';
 import { CASE_INSENSITIVE, FORBIDDEN } from './requests.ts';
-import { resolveUpload } from './uploads.ts';
+import { removeUpload, resolveUpload } from './uploads.ts';
 import { Post } from '../models/Post.ts';
 import { User } from '../models/User.ts';
 
@@ -28,6 +28,17 @@ export async function requireOwnImage(req: Request, filePath: string): Promise<v
     (await User.exists({ _id: userId, photo: name }).collation(CASE_INSENSITIVE)) ??
     (await Post.exists({ user: userId, imageSrc: name }).collation(CASE_INSENSITIVE));
   if (!owned) throw new HttpError(403, FORBIDDEN);
+}
+
+/**
+ * Deletes an image that a post or profile stopped using, unless something else still
+ * shows it: one upload may be the image of several posts and the profile photo.
+ */
+export async function removeUnusedUpload(uploadsDir: string, name: string): Promise<void> {
+  const inUse =
+    (await User.exists({ photo: name }).collation(CASE_INSENSITIVE)) ??
+    (await Post.exists({ imageSrc: name }).collation(CASE_INSENSITIVE));
+  if (!inUse) await removeUpload(uploadsDir, name);
 }
 
 /**

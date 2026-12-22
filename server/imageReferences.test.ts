@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { placeUpload, setupTestApp, signUp, type Agent } from './test/setup.ts';
 
@@ -74,5 +76,46 @@ describe('image fields accept only files uploaded here', () => {
       .patch(`/api/users/${annId}`)
       .field('photo', `uploads/${await placeUpload(app, 'user-photo.png')}`);
     expect(prefixed.status).toBe(400);
+  });
+});
+
+describe('an image used in several places', () => {
+  const stored = (name: string) => existsSync(path.join(app.uploadsDir, name));
+
+  it('stays until the last post with it is deleted', async () => {
+    const second = await ann.post('/api/posts').send({ imageSrc: 'user-post.png' });
+
+    await ann.delete(`/api/posts/${postId}`);
+    expect(stored('user-post.png')).toBe(true);
+
+    await ann.delete(`/api/posts/${second.body._id}`);
+    expect(stored('user-post.png')).toBe(false);
+  });
+
+  it('stays when one of the posts gets another image', async () => {
+    await ann.post('/api/posts').send({ imageSrc: 'user-post.png' });
+    const imageSrc = await placeUpload(app, 'user-other.png');
+
+    expect((await ann.patch(`/api/posts/${postId}`).send({ imageSrc })).status).toBe(200);
+
+    expect(stored('user-post.png')).toBe(true);
+  });
+
+  it('stays when the profile photo changes but a post still shows it', async () => {
+    await ann.patch(`/api/users/${annId}`).send({ photo: 'user-post.png' });
+    const photo = await placeUpload(app, 'user-face.png');
+
+    expect((await ann.patch(`/api/users/${annId}`).send({ photo })).status).toBe(200);
+    expect(stored('user-post.png')).toBe(true);
+
+    // Nothing else uses this one
+    await ann.patch(`/api/users/${annId}`).send({ photo: 'user-post.png' });
+    expect(stored('user-face.png')).toBe(false);
+  });
+
+  it('is removed with the account', async () => {
+    await ann.patch(`/api/users/${annId}`).send({ photo: 'user-post.png' });
+    expect((await ann.delete(`/api/users/${annId}`)).status).toBe(204);
+    expect(stored('user-post.png')).toBe(false);
   });
 });
