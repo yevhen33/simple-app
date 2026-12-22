@@ -367,6 +367,26 @@ describe('chat limits', () => {
 
     expect(seen).toEqual(['m0', 'm1', 'm2', 'm3', 'm4', 'marker']);
   });
+
+  it('shares the limit between all connections of a user and tells who was cut', async () => {
+    const { seen } = await chatPair();
+    const { cookie } = await signIn('cid@example.com', 'Cid');
+    const tabs = [client(cookie), client(cookie), client(cookie)];
+    await Promise.all(tabs.map(connected));
+    const notices = tabs.map(tab => collect(tab, 'newUserConnect'));
+
+    for (const tab of tabs) {
+      for (let i = 0; i < 5; i++) tab.emit('chat message', { message: 'flood' });
+    }
+    // Each message either reaches the others or is reported to its sender. Exact numbers
+    // depend on how fast the messages arrive; a limit per connection would pass all 15
+    await vi.waitFor(() => expect(seen.length + notices.flat().length).toBe(15));
+    expect(seen.length).toBeGreaterThanOrEqual(5);
+    expect(notices.flat().length).toBeGreaterThan(0);
+    expect(notices.flat()[0]).toEqual({
+      descr: 'You are writing too fast: your last message was not sent'
+    });
+  });
 });
 
 describe('video-call rooms', () => {
